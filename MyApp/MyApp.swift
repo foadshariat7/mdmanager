@@ -1,0 +1,165 @@
+import SwiftUI
+import AppKit
+import MarkVaultCore
+
+@main
+struct MarkVaultApp: App {
+    @NSApplicationDelegateAdaptor(MarkVaultDelegate.self) private var delegate
+    @State private var store = LibraryStore()
+
+    var body: some Scene {
+        Window("MarkVault", id: "workspace") {
+            ContentView(store: store)
+                .onAppear { delegate.store = store }
+        }
+        .defaultSize(width: 1360, height: 850)
+        .windowToolbarStyle(.unifiedCompact)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Note") { store.promptForNote() }.keyboardShortcut("n")
+                Menu("New from Template") {
+                    ForEach(BuiltInTemplate.allCases) { template in
+                        Button(template.title) { store.promptForNote(template: template.text) }
+                    }
+                    if !store.templates.isEmpty { Divider() }
+                    ForEach(store.templates) { file in
+                        Button(file.title) { store.newNote(fromTemplate: file) }
+                    }
+                    if store.templates.isEmpty {
+                        Divider()
+                        Button("Create “\(store.templatesFolder)” Folder") { store.createTemplatesFolder() }
+                    }
+                }.disabled(store.activeVault == nil)
+                Button("Today’s Note") { store.openDailyNote() }.keyboardShortcut("t", modifiers: [.command, .shift])
+                    .disabled(store.activeVault == nil)
+                Button("New Folder") { store.newFolder(in: store.folderFilter) }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Open Vault…", action: store.chooseVault).keyboardShortcut("o")
+                Divider()
+                Button("Save") { Task { await store.session?.save() } }.keyboardShortcut("s")
+                Menu("Export") {
+                    Button("PDF…", action: store.exportPDF).keyboardShortcut("e", modifiers: [.command, .shift])
+                    Button("HTML…", action: store.exportHTML)
+                }.disabled(store.session == nil || store.isExporting)
+                Divider()
+                Button("Save Version") { Task { await store.session?.saveVersion(); store.toast = String(localized: "Version saved") } }
+                    .keyboardShortcut("s", modifiers: [.command, .option])
+                Button("Version History…") { store.showHistory = true }.keyboardShortcut("y", modifiers: [.command, .option])
+                Button("Close Note") {
+                    if let session = store.session { Task { await store.close(session) } }
+                }.keyboardShortcut("w", modifiers: [.command, .shift])
+            }
+            CommandMenu("Note") {
+                Button("Quick Open") { store.quickOpen = true }.keyboardShortcut("p")
+                Button("Command Palette") { store.showPalette = true }.keyboardShortcut("p", modifiers: [.command, .shift])
+                Divider()
+                Button("Bold") { format("**", "**") }.keyboardShortcut("b")
+                Button("Italic") { format("*", "*") }.keyboardShortcut("i")
+                Button("Insert Link") { format("[", "](https://)") }.keyboardShortcut("k")
+                Button("Inline Code") { format("`", "`") }.keyboardShortcut("c", modifiers: [.command, .shift, .option])
+                Divider()
+                Button("Cycle Writing Direction") {
+                    guard let session = store.session else { return }
+                    session.setDirection(session.direction.next)
+                }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Favorite") {
+                    if let session = store.session { store.toggleFavorite(session.id) }
+                }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Menu("Copy As") {
+                    Button("Markdown") { store.copy(.markdown) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                    Button("Plain Text") { store.copy(.plainText) }
+                    Button("Rich Text") { store.copy(.richText) }.keyboardShortcut("c", modifiers: [.command, .shift, .control])
+                    Button("HTML Source") { store.copy(.htmlSource) }
+                }
+            }
+            CommandGroup(after: .sidebar) {
+                Button("Toggle Outline") { store.showInspector.toggle() }
+                Button("Editor") { store.session?.mode = .editor }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button("Split") { store.session?.mode = .split }.keyboardShortcut("2", modifiers: [.command, .option])
+                Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
+                Divider()
+                Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(.return, modifiers: [.command, .option])
+                    .disabled(store.session == nil)
+                Button("Quick Capture (⌃⌥Space)") { QuickCapturePanel.toggle(store: store) }
+                Button("Start Presentation") {
+                    if let session = store.session { PresentationController.present(session: session, theme: store.theme) }
+                }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(store.session == nil)
+            }
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") { store.showShortcuts = true }.keyboardShortcut("/")
+            }
+        }
+        MenuBarExtra("Quick Capture", systemImage: "tray.and.arrow.down") {
+            QuickCaptureView(store: store)
+        }
+        .menuBarExtraStyle(.window)
+        Settings {
+            Form {
+                Picker("Preview theme", selection: $store.theme) {
+                    ForEach(PreviewTheme.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }
+                Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("Quick capture") {
+                    LabeledContent("Shortcut", value: delegate.hotKeyRegistered ? "⌃⌥Space, or the menu bar tray"
+                                                                 : "Menu bar tray (⌃⌥Space is used by another app)")
+                    Picker("Save to", selection: $store.captureVaultPath) {
+                        Text("The vault that is open").tag("")
+                        ForEach(store.vaults) { vault in Text(vault.name).tag(vault.url.path) }
+                    }
+                    TextField("Inbox note", text: $store.inboxName, prompt: Text("Inbox"))
+                }
+                Section("Folders in each vault") {
+                    TextField("Daily notes", text: $store.dailyFolder, prompt: Text("Daily"))
+                    TextField("Templates", text: $store.templatesFolder, prompt: Text("Templates"))
+                    Text("Notes in the templates folder appear in New from Template. A template named “Daily” shapes daily notes. Placeholders: {{title}} {{date}} {{time}} {{weekday}} {{clipboard}}")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Your notes stay on your Mac. Remote preview content is blocked.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.formStyle(.grouped).frame(width: 480)
+        }
+    }
+
+    private func format(_ prefix: String, _ suffix: String) {
+        (NSApp.keyWindow?.firstResponder as? VaultTextView)?.wrap(prefix, suffix)
+    }
+}
+
+@MainActor
+final class MarkVaultDelegate: NSObject, NSApplicationDelegate {
+    weak var store: LibraryStore?
+    private var quitting = false
+    private var hotKey: GlobalHotKey?
+    var hotKeyRegistered: Bool { hotKey?.isRegistered ?? false }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        hotKey = GlobalHotKey()
+        GlobalHotKey.action = { [weak self] in
+            guard let store = self?.store else { return }
+            QuickCapturePanel.toggle(store: store)
+        }
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !quitting, let store else { return .terminateNow }
+        quitting = true
+        Task {
+            let saved = await store.flushAll()
+            if !saved {
+                store.errorMessage = "Some notes have unsaved changes or conflicts. Resolve them before quitting."
+                quitting = false
+            }
+            sender.reply(toApplicationShouldTerminate: saved)
+        }
+        return .terminateLater
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let store else { return }
+        Task {
+            for url in urls {
+                if url.hasDirectoryPath { await store.addVault(url) }
+                else if store.vaults.contains(where: { url.path.hasPrefix($0.url.path + "/") }) { await store.open(url) }
+                else { store.errorMessage = "Open this note’s containing folder as a vault to grant access."; store.chooseVault() }
+            }
+        }
+    }
+}

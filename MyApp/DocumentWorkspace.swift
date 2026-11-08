@@ -1,0 +1,204 @@
+import SwiftUI
+import AppKit
+import MarkVaultCore
+
+struct DocumentWorkspace: View {
+    @Bindable var store: LibraryStore
+    @Bindable var session: DocumentSession
+    @State private var lineNumbers = false
+    @State private var softWrap = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !store.focusMode {
+            WorkspaceTabs(store: store)
+            HStack(spacing: 9) {
+                Image(systemName: "folder").foregroundStyle(.tertiary)
+                Text(session.id.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.system(size: 8)).foregroundStyle(.tertiary)
+                Text(session.title).lineLimit(1)
+                Spacer()
+                Image(systemName: session.isDirty ? "circle.dotted" : "checkmark.circle")
+                    .foregroundStyle(session.isDirty ? .orange : VaultStyle.accent)
+                Text(session.isSaving ? "Saving…" : session.isDirty ? "Unsaved changes" : "Saved")
+                    .foregroundStyle(.secondary)
+            }.font(.system(size: 10)).padding(.horizontal, 24).padding(.vertical, 14)
+
+            HStack(spacing: 12) {
+                Picker("Display mode", selection: $session.mode) {
+                    ForEach(WorkspaceMode.allCases, id: \.self) { mode in
+                        Label(mode.rawValue, systemImage: mode.icon).tag(mode)
+                    }
+                }.pickerStyle(.segmented).frame(maxWidth: 280)
+                Spacer()
+                Menu {
+                    Picker("Writing direction", selection: Binding(get: { session.direction },
+                                                                   set: { session.setDirection($0) })) {
+                        ForEach(TextDirection.allCases, id: \.self) { direction in
+                            Label(direction.title, systemImage: direction.icon).tag(direction)
+                        }
+                    }.pickerStyle(.inline).labelsHidden()
+                } label: {
+                    Label(session.direction.rawValue.uppercased(), systemImage: session.direction.icon)
+                        .font(.system(size: 10, weight: .medium))
+                }.menuStyle(.borderlessButton).fixedSize().help("Writing direction (⌘⇧D cycles)")
+                Menu {
+                    ForEach(PreviewTheme.allCases, id: \.self) { theme in
+                        Button(theme.rawValue.capitalized) { store.theme = theme }
+                    }
+                    Divider()
+                    Button("Larger Text") { store.fontSize = min(28, store.fontSize + 1) }
+                    Button("Smaller Text") { store.fontSize = max(12, store.fontSize - 1) }
+                    Divider()
+                    Toggle("Line Numbers", isOn: $lineNumbers)
+                    Toggle("Soft Wrap", isOn: $softWrap)
+                } label: { Image(systemName: "textformat.size") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Appearance")
+                Button { store.toggleFavorite(session.id) } label: {
+                    Image(systemName: store.favorites.contains(session.id.path) ? "star.fill" : "star")
+                }.buttonStyle(.plain).help("Favorite note")
+                Menu {
+                    ForEach(CopyFormat.allCases) { format in
+                        Button { store.copy(format) } label: { Label(format.title, systemImage: format.icon) }
+                    }
+                    Divider()
+                    Button("Export PDF…") { store.exportPDF() }.disabled(store.isExporting)
+                    Button("Export HTML…") { store.exportHTML() }
+                } label: { Image(systemName: "square.on.square") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Copy as")
+                Button { PresentationController.present(session: session, theme: store.theme) } label: {
+                    Image(systemName: "play.rectangle")
+                }.buttonStyle(.plain).help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
+                Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .buttonStyle(.plain).help("Version history (⌥⌘Y)")
+                Button { store.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
+                    .buttonStyle(.plain).help("Toggle outline")
+            }
+            .foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 15)
+            Divider().opacity(0.6)
+            }
+
+            if session.conflict != nil {
+                ConflictBanner(session: session)
+            }
+            if session.recovered {
+                Label("Recovered unsaved writing. Review it, then save.", systemImage: "arrow.counterclockwise")
+                    .font(.callout).padding(10).frame(maxWidth: .infinity).background(.orange.opacity(0.1))
+            }
+            if let error = session.errorMessage {
+                HStack {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.caption)
+                    Spacer()
+                    Button("Retry Save") { session.errorMessage = nil; Task { await session.save() } }
+                }.padding(10).background(.orange.opacity(0.12))
+            }
+
+            HStack(spacing: 0) {
+                HSplitView {
+                    if session.mode != .preview || store.focusMode {
+                        MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
+                                       showLineNumbers: lineNumbers, softWrap: softWrap,
+                                       noteTitles: store.files.map(\.title), typewriter: store.focusMode)
+                            .frame(minWidth: 220)
+                    }
+                    if session.mode != .editor && !store.focusMode {
+                        MarkdownPreview(session: session) { store.followLink($0, from: session.id) }.frame(minWidth: 260)
+                    }
+                }
+                if store.showInspector && !store.focusMode {
+                    Divider().opacity(0.5)
+                    DocumentInspector(store: store, session: session)
+                        .frame(width: 220)
+                }
+            }
+            if !store.focusMode { DocumentStatusBar(session: session) }
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .overlay(alignment: .topTrailing) {
+            if store.focusMode {
+                HStack(spacing: 10) {
+                    Text("\(session.words) words").monospacedDigit()
+                    Button("Exit Focus") { store.focusMode = false }.help("Exit focus mode (⌥⌘↩)")
+                }
+                .font(.system(size: 11)).foregroundStyle(.tertiary).buttonStyle(.plain)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.regularMaterial.opacity(0.6), in: Capsule())
+                .padding(14)
+            }
+        }
+    }
+}
+
+private struct WorkspaceTabs: View {
+    @Bindable var store: LibraryStore
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(store.sessions) { session in
+                    HStack(spacing: 7) {
+                        Button { store.selectedURL = session.id } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "doc.text").foregroundStyle(VaultStyle.accent)
+                                Text(session.title).lineLimit(1)
+                                if session.isDirty { Circle().fill(.orange).frame(width: 5, height: 5) }
+                            }.padding(.leading, 15).padding(.vertical, 13)
+                        }.buttonStyle(.plain)
+                        Button { Task { await store.close(session) } } label: {
+                            Image(systemName: "xmark").font(.system(size: 8)).foregroundStyle(.tertiary)
+                        }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab")
+                    }
+                    .font(.system(size: 10, weight: store.selectedURL == session.id ? .medium : .regular))
+                    .frame(maxWidth: 230)
+                    .background(store.selectedURL == session.id ? Color(nsColor: .textBackgroundColor) : .clear)
+                    .overlay(alignment: .bottom) {
+                        if store.selectedURL == session.id { Rectangle().fill(VaultStyle.accent).frame(height: 2) }
+                    }
+                    Divider().frame(height: 16)
+                }
+            }
+        }.background(.primary.opacity(0.025))
+    }
+}
+
+private struct DocumentStatusBar: View {
+    let session: DocumentSession
+    var body: some View {
+        HStack(spacing: 16) {
+            Text("\(session.words) words")
+            Text("\(session.text.count) characters")
+            Text("\(session.readingMinutes) min read")
+            Spacer()
+            Text("Markdown")
+            Text("UTF-8")
+            Label(session.direction.title, systemImage: session.direction.icon)
+        }
+        .font(.system(size: 9)).foregroundStyle(.secondary)
+        .padding(.horizontal, 22).padding(.vertical, 11)
+        .background(.bar)
+    }
+}
+
+private struct ConflictBanner: View {
+    let session: DocumentSession
+    @State private var showComparison = false
+    var body: some View {
+        HStack {
+            Label("This note changed on disk. Your writing is safe in recovery.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                .font(.caption)
+            Spacer()
+            Button("Compare") { showComparison = true }
+            Button("Keep Mine") { Task { await session.resolveConflict(keepMine: true) } }
+            Button("Use Disk Version") { Task { await session.resolveConflict(keepMine: false) } }
+        }.padding(12).background(.orange.opacity(0.12))
+            .sheet(isPresented: $showComparison) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Resolve changes").font(.title2.bold())
+                    HSplitView {
+                        VStack { Text("Your writing").bold(); ScrollView { Text(session.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) } }
+                        VStack { Text("On disk").bold(); ScrollView { Text(session.conflict?.text ?? "").textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) } }
+                    }
+                    Button("Done") { showComparison = false }.keyboardShortcut(.cancelAction)
+                }.padding(24).frame(width: 800, height: 520)
+            }
+    }
+}

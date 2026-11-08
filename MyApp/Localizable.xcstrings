@@ -1,0 +1,919 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "#" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "#"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "#"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "#"
+          }
+        }
+      }
+    },
+    "%lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld characters" : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld أحرف"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld حرفًا"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld حرف"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld حرف"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld حرفان"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld حرف"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld characters"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld characters"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld نویسه"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld نویسه"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld نویسه"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תווים"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תו"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תווים"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תווים"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תווים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld min read" : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقائق للقراءة"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقيقة للقراءة"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقيقة للقراءة"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقيقة للقراءة"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقيقتان للقراءة"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقيقة للقراءة"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld min read"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld min read"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld min read"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقیقه مطالعه"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقیقه مطالعه"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld دقیقه مطالعه"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld דקות קריאה"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld דקת קריאה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld דקות קריאה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld דקות קריאה"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld דקות קריאה"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes · a little room to think" : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظات · مساحة صغيرة للتفكير"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظة · مساحة صغيرة للتفكير"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظة · مساحة صغيرة للتفكير"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظة · مساحة صغيرة للتفكير"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظتان · مساحة صغيرة للتفكير"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملاحظة · مساحة صغيرة للتفكير"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld note · a little room to think"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld notes · a little room to think"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld notes · a little room to think"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld یادداشت · کمی جا برای فکر کردن"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld یادداشت · کمی جا برای فکر کردن"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld یادداشت · کمی جا برای فکر کردن"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld פתקים · קצת מקום למחשבה"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld פתק · קצת מקום למחשבה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld פתקים · קצת מקום למחשבה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld פתקים · קצת מקום למחשבה"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld פתקים · קצת מקום למחשבה"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld words" : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمات"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمة"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمة"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمة"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمتان"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كلمة"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld word"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld words"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld words"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld واژه"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld واژه"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld واژه"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld מילים"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld מילה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld מילים"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld מילים"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld מילים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "↑ ↓ to navigate   ↩ to open" : {
+
+    },
+    "↩" : {
+
+    },
+    "⌘P" : {
+
+    },
+    "A few shortcuts for a quieter workflow." : {
+
+    },
+    "A home for your thoughts" : {
+
+    },
+    "A SHORTCUT TO EVERYTHING" : {
+
+    },
+    "Add a heading with # to give your note a little structure." : {
+
+    },
+    "Add to Favorites" : {
+
+    },
+    "Appearance" : {
+
+    },
+    "Auto direction" : {
+
+    },
+    "Automatic" : {
+
+    },
+    "Bold" : {
+
+    },
+    "Close Note" : {
+
+    },
+    "Close tab" : {
+
+    },
+    "Command Palette" : {
+
+    },
+    "Command palette (⌘⇧P)" : {
+
+    },
+    "Compare" : {
+
+    },
+    "Copy as" : {
+
+    },
+    "Copy As" : {
+
+    },
+    "Create a note or open a folder to get started." : {
+
+    },
+    "Details" : {
+
+    },
+    "Direction" : {
+
+    },
+    "DIRECTION" : {
+
+    },
+    "Display mode" : {
+
+    },
+    "Done" : {
+
+    },
+    "Duplicate" : {
+
+    },
+    "Editor" : {
+
+    },
+    "Esc" : {
+
+    },
+    "Everything stays on your Mac" : {
+
+    },
+    "Export HTML…" : {
+
+    },
+    "Favorite" : {
+
+    },
+    "Favorite note" : {
+
+    },
+    "Find a note…" : {
+
+    },
+    "FRONT MATTER" : {
+
+    },
+    "HTML" : {
+
+    },
+    "Inline Code" : {
+
+    },
+    "Insert Link" : {
+
+    },
+    "Italic" : {
+
+    },
+    "Keep Mine" : {
+
+    },
+    "Keep your hands on the keys" : {
+
+    },
+    "Keyboard shortcuts" : {
+
+    },
+    "Keyboard Shortcuts" : {
+
+    },
+    "Larger Text" : {
+
+    },
+    "Last modified" : {
+
+    },
+    "LAST MODIFIED" : {
+
+    },
+    "Left to right" : {
+
+    },
+    "Line Numbers" : {
+
+    },
+    "Local files. Yours, always." : {
+
+    },
+    "Make room for a thought" : {
+
+    },
+    "Markdown" : {
+
+    },
+    "MarkVault" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "MarkVault"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "MarkVault"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "MarkVault"
+          }
+        }
+      }
+    },
+    "Move to Trash" : {
+
+    },
+    "Name" : {
+
+    },
+    "NAME" : {
+
+    },
+    "New Note" : {
+
+    },
+    "New note (⌘N)" : {
+
+    },
+    "No matching notes" : {
+
+    },
+    "No metadata yet. Add a YAML block at the start of your note." : {
+
+    },
+    "Note" : {
+
+    },
+    "OK" : {
+
+    },
+    "On disk" : {
+
+    },
+    "ON THIS PAGE" : {
+
+    },
+    "One thought at a time." : {
+
+    },
+    "Open" : {
+
+    },
+    "Open a folder" : {
+
+    },
+    "Open a folder as a vault" : {
+
+    },
+    "Open Folder" : {
+
+    },
+    "Open Vault" : {
+
+    },
+    "Open Vault…" : {
+
+    },
+    "Outline" : {
+
+    },
+    "Plain Text" : {
+
+    },
+    "Preview" : {
+
+    },
+    "Preview theme" : {
+
+    },
+    "Quick Open" : {
+
+    },
+    "Recovered unsaved writing. Review it, then save." : {
+
+    },
+    "Remove Favorite" : {
+
+    },
+    "Rename…" : {
+
+    },
+    "Resolve changes" : {
+
+    },
+    "Retry Save" : {
+
+    },
+    "Reveal in Finder" : {
+
+    },
+    "Right to left" : {
+
+    },
+    "Room for an idea" : {
+
+    },
+    "Save" : {
+
+    },
+    "Saved" : {
+
+    },
+    "Saved in your note’s front matter." : {
+
+    },
+    "Saving…" : {
+
+    },
+    "Search your notes" : {
+
+    },
+    "Select a note, create a new one, or open a folder of Markdown files." : {
+
+    },
+    "Smaller Text" : {
+
+    },
+    "Soft Wrap" : {
+
+    },
+    "Something needs your attention" : {
+
+    },
+    "Split" : {
+
+    },
+    "Text size" : {
+
+    },
+    "This note changed on disk. Your writing is safe in recovery." : {
+
+    },
+    "Toggle library sidebar" : {
+
+    },
+    "Toggle list and grid" : {
+
+    },
+    "Toggle outline" : {
+
+    },
+    "Toggle Outline" : {
+
+    },
+    "Toggle Writing Direction" : {
+
+    },
+    "Try another word or clear your filters." : {
+
+    },
+    "Undo" : {
+
+    },
+    "Unsaved changes" : {
+
+    },
+    "Updating library…" : {
+
+    },
+    "Use Disk Version" : {
+
+    },
+    "UTF-8" : {
+
+    },
+    "What would you like to do?" : {
+
+    },
+    "Writing direction (⌘⇧D)" : {
+
+    },
+    "Your notes stay on your Mac. Remote preview content is blocked." : {
+
+    },
+    "YOUR NOTES, ONE KEYSTROKE AWAY" : {
+
+    },
+    "Your writing" : {
+
+    }
+  },
+  "version" : "1.3"
+}

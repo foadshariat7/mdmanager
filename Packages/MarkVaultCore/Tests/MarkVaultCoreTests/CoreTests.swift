@@ -1,0 +1,270 @@
+import Foundation
+import Testing
+@testable import MarkVaultCore
+
+@Test func normalizesPersianWithoutChangingSource() {
+    #expect(SearchNormalizer.normalize("كِتاب يک") == SearchNormalizer.normalize("کتاب یک"))
+}
+
+@Test func frontMatterDoesNotConsumeUnclosedDelimiter() {
+    let text = "---\ntitle: Draft\nBody"
+    #expect(FrontMatter(text).body == text)
+}
+
+@Test func extractsDirectionAndPreservesBody() {
+    let matter = FrontMatter("---\ntitle: Hello\ndir: rtl\ntags: [writing, research]\n---\n# سلام\n")
+    #expect(matter.direction == .rtl)
+    #expect(matter.body == "# سلام\n")
+    #expect(matter.tags == ["writing", "research"])
+}
+
+@Test func rendererEscapesScriptsAndKeepsCodeLTR() {
+    let result = MarkdownRenderer.render("# سلام\n\n<script>alert(1)</script>\n\n```swift\nlet x = 1\n```", direction: .rtl)
+    #expect(!result.html.contains("<script>alert"))
+    #expect(result.html.contains("dir=\"ltr\""))
+    #expect(result.headings.count == 1)
+}
+
+@Test func rendererSupportsGFMTableAndTasks() {
+    let result = MarkdownRenderer.render("| A | B |\n| --- | --- |\n| یک | 2 |\n\n- [ ] Write\n- [x] Read", direction: .auto)
+    #expect(result.html.contains("<table>"))
+    #expect(result.html.contains("href=\"vault-task:5\" role=\"checkbox\" aria-checked=\"false\""))
+    #expect(result.html.contains("href=\"vault-task:6\" role=\"checkbox\" aria-checked=\"true\""))
+}
+
+@Test func rejectsWritesAfterExternalEdit() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("note.md")
+    try Data("original".utf8).write(to: url)
+    let service = FileService()
+    let original = try await service.read(url, root: root)
+    try Data("external".utf8).write(to: url)
+    await #expect(throws: VaultError.self) {
+        _ = try await service.save("mine", at: url, root: root, expected: original.data)
+    }
+    #expect(try String(contentsOf: url, encoding: .utf8) == "external")
+}
+
+@Test func managesFoldersAndNotesInsideThem() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let service = FileService()
+    let folder = try await service.createFolder("پروژه‌ها", in: root, root: root)
+    let note = try await service.create("یادداشت", text: "# سلام", in: folder, root: root)
+    #expect(try await service.folders(root) == ["پروژه‌ها"])
+    #expect(try await service.list(root).map(\.relativePath) == ["پروژه‌ها/یادداشت.md"])
+    let renamed = try await service.renameFolder(folder, to: "Archive", root: root)
+    #expect(FileManager.default.fileExists(atPath: renamed.appendingPathComponent(note.lastPathComponent).path))
+    await #expect(throws: VaultError.self) { _ = try await service.createFolder("../escape", in: root, root: root) }
+    await #expect(throws: VaultError.self) { _ = try await service.create("  ", text: "", in: root) }
+}
+
+@Test func renameKeepsMarkdownExtension() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("old.markdown")
+    try Data("x".utf8).write(to: url)
+    let renamed = try await FileService().rename(url, to: " New name ", root: root)
+    #expect(renamed.lastPathComponent == "New name.markdown")
+}
+
+@Test func rejectsSymlinkOutsideVault() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let link = root.appendingPathComponent("escape.md")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+    await #expect(throws: VaultError.self) { _ = try await FileService().read(link, root: root) }
+}
+
+@Test func rendererMarksSourceLinesAfterFrontMatter() {
+    let source = "---\ndir: rtl\n---\n# عنوان\n\nParagraph\n\n- one\n- دو"
+    let html = MarkdownRenderer.render(source, direction: .auto).bodyHTML
+    #expect(FrontMatter(source).bodyLineOffset == 3)
+    #expect(html.contains("<h1 id=\"heading-0\" dir=\"auto\" data-line=\"4\">"))
+    #expect(html.contains("data-line=\"6\""))
+    #expect(html.contains("<li dir=\"auto\" data-line=\"9\">"))
+}
+
+@Test func extractsTagsOutsideCode() {
+    let source = "---\ntags: [work]\n---\nPlan #idea and #پروژه‌ها/مهم, not #123.\n\n```css\ncolor: #fff;\n```\nInline `#code` and [link](#anchor). Heading\n# Title"
+    #expect(TagExtractor.tags(in: source) == ["idea", "work", "پروژه‌ها/مهم"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+}
+
+@Test func findsWikiAndMarkdownLinks() {
+    let source = "See [[Reading list|my list]] and [[Ideas#Next]].\n`[[not a link]]`\n[Plan](projects/Plan%20B.md)"
+    let links = WikiLinks.links(in: source)
+    #expect(links.map(\.target) == ["Reading list", "Ideas", "projects/Plan B.md"])
+    #expect(links[0].alias == "my list")
+    #expect(links[2].line == 3)
+}
+
+@Test func rendersWikiLinksAndMarksMissingNotes() {
+    let html = MarkdownRenderer.render("[[Ideas]] and [[Gone|old]]\n\n`[[code]]`", noteKeys: [WikiLinks.key("ideas")]).bodyHTML
+    #expect(html.contains("<a class=\"note-link\" href=\"vault-note:Ideas\""))
+    #expect(html.contains("class=\"note-link missing\""))
+    #expect(html.contains(">old</bdi>"))
+    #expect(html.contains("<code dir=\"ltr\">[[code]]</code>"))
+}
+
+@Test func searchRanksTitlesAndReturnsSnippets() {
+    let docs = [
+        SearchDocument(url: URL(fileURLWithPath: "/v/a.md"), title: "Notes", relativePath: "a.md", text: "intro\nThe garden plan is here.\ngarden again"),
+        SearchDocument(url: URL(fileURLWithPath: "/v/b.md"), title: "Garden", relativePath: "b.md", text: "nothing"),
+        SearchDocument(url: URL(fileURLWithPath: "/v/c.md"), title: "کتاب", relativePath: "c.md", text: "يك كتاب خوب"),
+    ]
+    let hits = SearchEngine.search("garden", in: docs)
+    #expect(hits.map(\.url.lastPathComponent) == ["b.md", "a.md"])
+    #expect(hits[1].snippet == "The garden plan is here.")
+    #expect(hits[1].line == 2)
+    #expect(hits[1].count == 2)
+    #expect(SearchEngine.search("یک کتاب", in: docs).first?.url.lastPathComponent == "c.md")
+}
+
+@Test func rendersTagsAsFilterLinks() {
+    let html = MarkdownRenderer.render("Plan #سفر and #idea, `#code`").bodyHTML
+    #expect(html.contains("href=\"vault-tag:idea\"><bdi>#idea</bdi></a>,"))
+    #expect(html.contains("<bdi>#سفر</bdi>"))
+    #expect(html.contains("<code dir=\"ltr\">#code</code>"))
+}
+
+@Test func historyThrottlesDeduplicatesAndFollowsRenames() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let history = HistoryService(directory: base, limit: 3)
+    let note = URL(fileURLWithPath: "/vault/note.md")
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    #expect(try await history.snapshot("one", for: note, now: start))
+    #expect(try await !history.snapshot("one", for: note, now: start.addingTimeInterval(1000)))       // duplicate
+    #expect(try await !history.snapshot("two", for: note, minimumInterval: 300, now: start.addingTimeInterval(10))) // too soon
+    #expect(try await history.snapshot("two", for: note, reason: "Before restore", now: start.addingTimeInterval(20)))
+    for i in 3...5 { try await history.snapshot("v\(i)", for: note, now: start.addingTimeInterval(Double(100 * i))) }
+    let versions = try await history.versions(for: note)
+    #expect(versions.count == 3)
+    #expect(try await history.read(versions[0]) == "v5")
+    let renamed = URL(fileURLWithPath: "/vault/renamed.md")
+    try await history.move(from: note, to: renamed)
+    #expect(try await history.versions(for: renamed).count == 3)
+    #expect(try await history.versions(for: note).isEmpty)
+}
+
+@Test func lineDiffMarksChanges() {
+    let diff = LineDiff.compare("a\nb\nc", "a\nB\nc\nd")
+    #expect(diff.map(\.kind) == [.same, .removed, .added, .same, .added])
+}
+
+@Test func retargetsLinksButNotCodeOrFrontMatter() {
+    let source = "---\nsee: [[Old]]\n---\nRead [[Old]], [[old|the plan]] and [[Old#Steps]].\n`[[Old]]`\n```\n[[Old]]\n```\n[file](Old.md) [b](<Old.md#x>)\n"
+    let result = LinkRewriter.retarget(in: source) { target, kind in
+        switch kind {
+        case .wiki: WikiLinks.key(target) == WikiLinks.key("Old") ? "New name" : nil
+        case .markdown: target == "Old.md" ? "sub/New name.md" : nil
+        }
+    }
+    #expect(result == "---\nsee: [[Old]]\n---\nRead [[New name]], [[New name|the plan]] and [[New name#Steps]].\n`[[Old]]`\n```\n[[Old]]\n```\n[file](sub/New%20name.md) [b](<sub/New name.md#x>)\n")
+}
+
+@Test func computesRelativeLinkPaths() {
+    #expect(LinkRewriter.relativePath(from: URL(fileURLWithPath: "/v/a"), to: URL(fileURLWithPath: "/v/b/c.md")) == "../b/c.md")
+    #expect(LinkRewriter.relativePath(from: URL(fileURLWithPath: "/v"), to: URL(fileURLWithPath: "/v/c.md")) == "c.md")
+}
+
+private func vaultFile(_ root: URL, _ relative: String) -> VaultFile {
+    let url = root.appendingPathComponent(relative)
+    return VaultFile(url: url, title: url.deletingPathExtension().lastPathComponent, relativePath: relative, modified: .now, size: 0)
+}
+
+@Test func renameUpdatesTitleAndPathLinks() {
+    let root = URL(fileURLWithPath: "/vault")
+    let files = [vaultFile(root, "Index.md"), vaultFile(root, "projects/Plan.md"), vaultFile(root, "Other.md")]
+    let moves = [root.appendingPathComponent("projects/Plan.md"): root.appendingPathComponent("projects/برنامه.md")]
+    let text = "[[Plan]] [[plan#Goals|goals]] [[projects/Plan]] [doc](projects/Plan.md) [[Other]] [[Missing]]"
+    let result = LinkRewriter.updatedText(text, oldSource: root.appendingPathComponent("Index.md"), moves: moves, files: files, root: root)
+    #expect(result == "[[برنامه]] [[برنامه#Goals|goals]] [[projects/برنامه]] [doc](projects/%D8%A8%D8%B1%D9%86%D8%A7%D9%85%D9%87.md) [[Other]] [[Missing]]")
+}
+
+@Test func moveFixesRelativeLinksInsideMovedNoteAndKeepsTitleLinks() {
+    let root = URL(fileURLWithPath: "/vault")
+    let files = [vaultFile(root, "a/Note.md"), vaultFile(root, "a/Sibling.md"), vaultFile(root, "b/Target.md")]
+    let note = root.appendingPathComponent("a/Note.md")
+    let moves = [note: root.appendingPathComponent("b/Note.md")]
+    let text = "[s](Sibling.md) [t](../b/Target.md) [[Sibling]]"
+    let result = LinkRewriter.updatedText(text, oldSource: note, moves: moves, files: files, root: root)
+    #expect(result == "[s](../a/Sibling.md) [t](Target.md) [[Sibling]]")
+    // A note linking to the moved one by title needs no change.
+    let other = LinkRewriter.updatedText("[[Note]]", oldSource: root.appendingPathComponent("a/Sibling.md"), moves: moves, files: files, root: root)
+    #expect(other == "[[Note]]")
+}
+
+@Test func duplicateTitleFallsBackToPath() {
+    let root = URL(fileURLWithPath: "/vault")
+    let files = [vaultFile(root, "Home.md"), vaultFile(root, "x/Old.md"), vaultFile(root, "y/New.md")]
+    let moves = [root.appendingPathComponent("x/Old.md"): root.appendingPathComponent("x/New.md")]
+    let result = LinkRewriter.updatedText("[[Old]]", oldSource: root.appendingPathComponent("Home.md"), moves: moves, files: files, root: root)
+    #expect(result == "[[x/New]]")
+}
+
+@Test func parsesTasksWithDatesAndPriority() {
+    let url = URL(fileURLWithPath: "/v/n.md")
+    let source = "---\ntitle: x\n---\n- [ ] Call Sara 📅 2026-11-10 !!\n  - [x] خرید نان due:2026-11-08\n```\n- [ ] not a task\n```\n* [ ] email @2026-12-01 to team@example.com\n- [] nope"
+    let tasks = TaskParser.tasks(in: source, url: url, calendar: Calendar(identifier: .gregorian))
+    #expect(tasks.map(\.line) == [4, 5, 9])
+    #expect(tasks[0].text == "Call Sara")
+    #expect(tasks[0].highPriority)
+    #expect(tasks[1].done && tasks[1].indent == 2 && tasks[1].text == "خرید نان")
+    #expect(tasks[2].text == "email to team@example.com")
+    let components = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: tasks[2].due!)
+    #expect(components.month == 12 && components.day == 1)
+}
+
+@Test func togglesOnlyTaskLines() {
+    let source = "a\n- [ ] one\n- [x] two\n"
+    #expect(TaskParser.toggle(source, line: 2) == "a\n- [x] one\n- [x] two\n")
+    #expect(TaskParser.toggle(source, line: 3) == "a\n- [ ] one\n- [ ] two\n")
+    #expect(TaskParser.toggle(source, line: 1) == nil)
+}
+
+@Test func splitsSlidesOnSeparatorsAndHeadings() {
+    let withSeparators = "---\ndir: rtl\n---\n# سلام\nIntro\nSetext\n---\n\n---\n\n## Two\n```\n\n---\n```\n"
+    #expect(Presentation.slides(from: withSeparators) == ["# سلام\nIntro\nSetext\n---", "## Two\n```\n\n---\n```"])
+    #expect(Presentation.slides(from: "Lead\n# One\na\n## Two\nb") == ["Lead", "# One\na", "## Two\nb"])
+    #expect(Presentation.slides(from: "Just text") == ["Just text"])
+}
+
+@Test func inboxGroupsEntriesByDay() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let day1 = Date(timeIntervalSince1970: 1_794_000_000)  // 2026-11-06 21:20 UTC
+    let first = Inbox.appending("Buy milk", asTask: true, to: nil, date: day1, calendar: calendar)
+    #expect(first == "# Inbox\n\n## 2026-11-06\n\n- [ ] Buy milk\n")
+    let second = Inbox.appending("ایده\nsecond line", asTask: false, to: first, date: day1, calendar: calendar)
+    #expect(second == first + "- 21:20 ایده\n  second line\n")
+    let third = Inbox.appending("Tomorrow", asTask: true, to: second, date: day1.addingTimeInterval(86_400), calendar: calendar)
+    #expect(third == second + "\n## 2026-11-07\n\n- [ ] Tomorrow\n")
+}
+
+@Test func expandsTemplatePlaceholders() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let date = Date(timeIntervalSince1970: 1_794_000_000)  // Friday 2026-11-06 21:20 UTC
+    let text = TemplateEngine.expand("# {{title}}\n{{date}} {{ time }} {{weekday}}\n{{clipboard}}", title: "جلسه",
+                                     date: date, clipboard: "pasted", calendar: calendar, locale: Locale(identifier: "en_US"))
+    #expect(text == "# جلسه\n2026-11-06 21:20 Friday\npasted")
+}
+
+@Test func dailyNamesUseGregorianEvenInPersianCalendar() {
+    var persian = Calendar(identifier: .persian)
+    persian.timeZone = TimeZone(identifier: "UTC")!
+    #expect(DailyNote.name(for: Date(timeIntervalSince1970: 1_794_000_000), calendar: persian) == "2026-11-06")
+}
+
+@Test func completesNoteTitlesPrefixFirst() {
+    let titles = ["Reading list", "Garden plan", "Plan B", "پلن سفر", "Plan B"]
+    #expect(NoteCompletion.matches("pla", titles: titles) == ["Plan B", "Garden plan"])
+    #expect(NoteCompletion.matches("پلن", titles: titles) == ["پلن سفر"])
+    #expect(NoteCompletion.matches("", titles: titles).count == 4)
+}

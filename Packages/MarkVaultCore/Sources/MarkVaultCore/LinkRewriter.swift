@@ -1,0 +1,138 @@
+import Foundation
+
+public enum LinkKind: Sendable { case wiki, markdown }
+
+public enum LinkRewriter {
+    /// Rewrites link targets in prose (not code, not front matter). `transform` receives the target
+    /// without its `#anchor` (percent-decoded for Markdown links) and returns a replacement, or nil to keep it.
+    /// Labels, aliases, and anchors are preserved.
+    public static func retarget(in source: String, _ transform: (String, LinkKind) -> String?) -> String {
+        let matter = FrontMatter(source)
+        let newline = source.contains("\r\n") ? "\r\n" : "\n"
+        var lines = ProseScanner.lines(of: source).map(String.init)
+        let bodyLines = Array(ProseScanner.lines(of: source).dropFirst(matter.bodyLineOffset))
+        let body = bodyLines.joined(separator: "\n")
+        // UTF-16 offset where each body line starts inside `body`, to place segments within their line.
+        var lineStarts: [Int] = []
+        var offset = 0
+        for line in bodyLines { lineStarts.append(offset); offset += line.utf16.count + 1 }
+        var segmentsByLine: [Int: [(location: Int, text: String)]] = [:]
+        ProseScanner.forEachProseSegment(in: body) { segment, line in
+            let absolute = body.utf16.distance(from: body.startIndex, to: segment.startIndex)
+            segmentsByLine[line, default: []].append((absolute - lineStarts[line - 1], String(segment)))
+        }
+        var changed = false
+        for (lineNumber, segments) in segmentsByLine {
+            let original = String(bodyLines[lineNumber - 1])
+            var rewritten = original
+            for segment in segments.reversed() {
+                let lower = segment.location
+                let updated = retargetSegment(segment.text, transform)
+                guard updated != segment.text else { continue }
+                rewritten = (rewritten as NSString).replacingCharacters(in: NSRange(location: lower, length: segment.text.utf16.count), with: updated)
+            }
+            if rewritten != original {
+                lines[matter.bodyLineOffset + lineNumber - 1] = rewritten
+                changed = true
+            }
+        }
+        guard changed else { return source }
+        return lines.joined(separator: newline) + (source.hasSuffix("\n") ? newline : "")
+    }
+
+    private static func retargetSegment(_ text: String, _ transform: (String, LinkKind) -> String?) -> String {
+        var output = text
+        var replacements: [(NSRange, String)] = []
+        let ns = text as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        for match in WikiLinks.pattern.matches(in: text, range: full) {
+            let range = match.range(at: 1)
+            let raw = ns.substring(with: range)
+            let anchorIndex = raw.firstIndex(of: "#")
+            let target = WikiLinks.stripAnchor(raw)
+            guard !target.isEmpty, let replacement = transform(target, .wiki) else { continue }
+            replacements.append((range, replacement + (anchorIndex.map { String(raw[$0...]) } ?? "")))
+        }
+        for match in WikiLinks.markdownLink.matches(in: text, range: full) {
+            let range = match.range(at: 1)
+            let raw = ns.substring(with: range)
+            guard let replacement = transform(raw.removingPercentEncoding ?? raw, .markdown) else { continue }
+            let bracketed = range.location > 0 && ns.substring(with: NSRange(location: range.location - 1, length: 1)) == "<"
+            let encoded = bracketed ? replacement : (replacement.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? replacement)
+            replacements.append((range, encoded))
+        }
+        for (range, value) in replacements.sorted(by: { $0.0.location > $1.0.location }) {
+            output = (output as NSString).replacingCharacters(in: range, with: value)
+        }
+        return output
+    }
+
+    /// Relative path from a directory to a file, e.g. `../Projects/Plan.md`.
+    public static func relativePath(from directory: URL, to file: URL) -> String {
+        let from = directory.standardizedFileURL.pathComponents
+        let to = file.standardizedFileURL.pathComponents
+        var common = 0
+        while common < min(from.count, to.count), from[common] == to[common] { common += 1 }
+        let ups = Array(repeating: "..", count: from.count - common)
+        return (ups + to[common...]).joined(separator: "/")
+    }
+}
+
+public enum LinkResolver {
+    /// Resolves a link target: relative path first, then vault path, then title (same folder preferred).
+    public static func resolve(_ target: String, from source: URL, files: [VaultFile], root: URL) -> URL? {
+        let clean = WikiLinks.stripAnchor(target)
+        guard !clean.isEmpty else { return nil }
+        let key = WikiLinks.key(clean)
+        let directory = source.deletingLastPathComponent()
+        let lower = clean.lowercased()
+        if clean.contains("/") || lower.hasSuffix(".md") || lower.hasSuffix(".markdown") {
+            for candidate in [clean, clean + ".md"] {
+                let url = directory.appendingPathComponent(candidate).standardizedFileURL
+                if let file = files.first(where: { $0.url.standardizedFileURL == url }) { return file.url }
+            }
+            if let file = files.first(where: { WikiLinks.key($0.relativePath) == key }) { return file.url }
+            let relative = FileService.relativePath(of: directory, in: root)
+            if let file = files.first(where: { WikiLinks.key($0.relativePath) == WikiLinks.key(relative + "/" + clean) }) {
+                return file.url
+            }
+        }
+        let title = WikiLinks.key((clean as NSString).lastPathComponent)
+        let byTitle = files.filter { WikiLinks.key($0.title) == title }
+        return (byTitle.first { $0.url.deletingLastPathComponent() == directory } ?? byTitle.first)?.url
+    }
+}
+
+extension LinkRewriter {
+    /// New text for a note after other notes (or the note itself) moved.
+    /// - Parameters:
+    ///   - files: the vault as it was before the move, used for resolution.
+    ///   - moves: old URL → new URL for every moved note.
+    public static func updatedText(_ text: String, oldSource: URL, moves: [URL: URL], files: [VaultFile], root: URL) -> String {
+        let newSource = moves[oldSource] ?? oldSource
+        var titleCounts: [String: Int] = [:]
+        for file in files {
+            let url = moves[file.url] ?? file.url
+            titleCounts[WikiLinks.key(url.deletingPathExtension().lastPathComponent), default: 0] += 1
+        }
+        return retarget(in: text) { target, kind in
+            guard let resolved = LinkResolver.resolve(target, from: oldSource, files: files, root: root) else { return nil }
+            let destination = moves[resolved] ?? resolved
+            switch kind {
+            case .markdown:
+                guard destination != resolved || newSource != oldSource else { return nil }
+                let path = relativePath(from: newSource.deletingLastPathComponent(), to: destination)
+                return path == target ? nil : path
+            case .wiki:
+                guard destination != resolved else { return nil }
+                let title = destination.deletingPathExtension().lastPathComponent
+                if !target.contains("/"), titleCounts[WikiLinks.key(title)] == 1 {
+                    return WikiLinks.key(target) == WikiLinks.key(title) ? nil : title
+                }
+                let relative = FileService.relativePath(of: destination, in: root)
+                return target.lowercased().hasSuffix(".md") ? relative
+                    : String(relative.dropLast(destination.pathExtension.count + 1))
+            }
+        }
+    }
+}

@@ -1,0 +1,209 @@
+import Foundation
+
+/// Splits Markdown into prose and code so tags and links inside code are ignored.
+public enum ProseScanner {
+    /// Calls `body` for every prose segment with its 1-based source line.
+    /// Source lines without terminators (handles \n and \r\n); a trailing newline adds no extra line.
+    public static func lines(of text: String) -> [Substring] {
+        var result = text.split(separator: "\n", omittingEmptySubsequences: false)
+        if text.hasSuffix("\n") { result.removeLast() }
+        return result.map { $0.hasSuffix("\r") ? $0.dropLast() : $0 }
+    }
+
+    public static func forEachProseSegment(in text: String, _ body: (Substring, Int) -> Void) {
+        var fence: String?
+        for (offset, line) in lines(of: text).enumerated() {
+            let lineNumber = offset + 1
+            let trimmed = line.drop { $0 == " " }
+            let leading = line.count - trimmed.count
+            if leading < 4, let marker = ["```", "~~~"].first(where: { trimmed.hasPrefix($0) }) {
+                if fence == nil { fence = marker } else if fence == marker { fence = nil }
+                continue
+            }
+            guard fence == nil else { continue }
+            // Inline code: a run of N backticks closes only with a run of N backticks.
+            var segmentStart = line.startIndex
+            var index = line.startIndex
+            while index < line.endIndex {
+                guard line[index] == "`" else { index = line.index(after: index); continue }
+                var runEnd = index
+                while runEnd < line.endIndex, line[runEnd] == "`" { runEnd = line.index(after: runEnd) }
+                let run = String(line[index..<runEnd])
+                if let close = line.range(of: run, range: runEnd..<line.endIndex) {
+                    body(line[segmentStart..<index], lineNumber)
+                    segmentStart = close.upperBound
+                    index = close.upperBound
+                } else { index = runEnd }
+            }
+            body(line[segmentStart...], lineNumber)
+        }
+    }
+}
+
+public enum TagExtractor {
+    // A tag starts after whitespace or punctuation, may contain letters, digits, _, -, / and ZWNJ,
+    // and must contain at least one letter (so "#1" and "#123" are not tags).
+    static let pattern = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\p{N}_/&#\\]\\)])(?<!\\]\\()#([\\p{L}\\p{N}_][\\p{L}\\p{N}_\\-/\\u200C]*)")
+
+    public static func tags(in source: String) -> [String] {
+        let matter = FrontMatter(source)
+        var found = Set(matter.tags)
+        ProseScanner.forEachProseSegment(in: matter.body) { segment, _ in
+            let text = String(segment)
+            let ns = text as NSString
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                var tag = ns.substring(with: match.range(at: 1))
+                while let last = tag.last, "-/\u{200C}".contains(last) { tag.removeLast() }
+                if tag.contains(where: \.isLetter) { found.insert(tag) }
+            }
+        }
+        return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}
+
+public struct NoteLink: Hashable, Sendable {
+    /// Note name or relative path, without any `#heading` part.
+    public let target: String
+    public let alias: String?
+    public let line: Int
+}
+
+public enum WikiLinks {
+    public static let scheme = "vault-note"
+    static let pattern = try! NSRegularExpression(pattern: "!?\\[\\[([^\\[\\]|\\n]+?)(?:\\|([^\\[\\]\\n]+?))?\\]\\]")
+    // [text](relative/path.md) style links to other notes.
+    static let markdownLink = try! NSRegularExpression(pattern: "\\]\\(<?([^)<>:]+?\\.(?:md|markdown))(?:#[^)>]*)?>?\\)",
+                                                                  options: .caseInsensitive)
+
+    public static func stripAnchor(_ target: String) -> String {
+        String(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Outgoing links: `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, and `[text](other.md)`.
+    public static func links(in source: String) -> [NoteLink] {
+        let matter = FrontMatter(source)
+        var result: [NoteLink] = []
+        ProseScanner.forEachProseSegment(in: matter.body) { segment, line in
+            let text = String(segment)
+            let ns = text as NSString
+            let range = NSRange(location: 0, length: ns.length)
+            for match in pattern.matches(in: text, range: range) {
+                let target = stripAnchor(ns.substring(with: match.range(at: 1)))
+                guard !target.isEmpty else { continue }
+                let alias = match.range(at: 2).location == NSNotFound ? nil : ns.substring(with: match.range(at: 2))
+                result.append(NoteLink(target: target, alias: alias, line: line + matter.bodyLineOffset))
+            }
+            for match in markdownLink.matches(in: text, range: range) {
+                let raw = ns.substring(with: match.range(at: 1))
+                let target = raw.removingPercentEncoding ?? raw
+                result.append(NoteLink(target: target, alias: nil, line: line + matter.bodyLineOffset))
+            }
+        }
+        return result
+    }
+
+    /// Rewrites `[[Note|alias]]` in prose into Markdown links with the `vault-note:` scheme so the
+    /// renderer can treat them like any other link. Line structure is preserved.
+    public static func rewriteForRendering(_ body: String) -> String {
+        guard body.contains("[[") else { return body }
+        let lines = ProseScanner.lines(of: body)
+        var proseByLine: [Int: [Substring]] = [:]
+        ProseScanner.forEachProseSegment(in: body) { segment, line in proseByLine[line, default: []].append(segment) }
+        var output: [String] = []
+        for (offset, line) in lines.enumerated() {
+            var rewritten = String(line)
+            // Right-to-left so earlier offsets stay valid after each replacement.
+            for segment in (proseByLine[offset + 1] ?? []).reversed() where segment.contains("[[") {
+                let lower = line.utf16.distance(from: line.startIndex, to: segment.startIndex)
+                let length = segment.utf16.count
+                let text = String(segment)
+                let ns = text as NSString
+                var replaced = text
+                for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+                    let rawTarget = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
+                    let alias = match.range(at: 2).location == NSNotFound ? rawTarget : ns.substring(with: match.range(at: 2))
+                    let encoded = rawTarget.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+                    let label = alias.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+                    replaced = (replaced as NSString).replacingCharacters(in: match.range, with: "[\(label)](<\(scheme):\(encoded)>)")
+                }
+                rewritten = (rewritten as NSString).replacingCharacters(in: NSRange(location: lower, length: length), with: replaced)
+            }
+            output.append(rewritten)
+        }
+        return output.joined(separator: "\n") + (body.hasSuffix("\n") ? "\n" : "")
+    }
+
+    /// Key used to match a link target against note titles: normalized, case- and diacritic-insensitive.
+    public static func key(_ name: String) -> String {
+        var value = stripAnchor(name)
+        let lower = value.lowercased()
+        if lower.hasSuffix(".md") { value.removeLast(3) } else if lower.hasSuffix(".markdown") { value.removeLast(9) }
+        return SearchNormalizer.normalize(value)
+    }
+}
+
+public struct SearchDocument: Sendable {
+    public let url: URL
+    public let title: String
+    public let relativePath: String
+    public let text: String
+    public init(url: URL, title: String, relativePath: String, text: String) {
+        self.url = url; self.title = title; self.relativePath = relativePath; self.text = text
+    }
+}
+
+public struct SearchHit: Sendable, Equatable {
+    public let url: URL
+    public let titleMatch: Bool
+    public let count: Int
+    /// The first matching line, trimmed around the match.
+    public let snippet: String
+    public let line: Int
+}
+
+public enum SearchEngine {
+    /// Every term must appear in the title, path, or text. Title matches rank first, then match count.
+    public static func search(_ query: String, in documents: [SearchDocument]) -> [SearchHit] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map { SearchNormalizer.normalize(String($0)) }.filter { !$0.isEmpty }
+        guard !terms.isEmpty else { return [] }
+        var hits: [SearchHit] = []
+        for document in documents {
+            if Task.isCancelled { return [] }
+            let title = SearchNormalizer.normalize(document.title)
+            let path = SearchNormalizer.normalize(document.relativePath)
+            let body = SearchNormalizer.normalize(document.text)
+            guard terms.allSatisfy({ title.contains($0) || path.contains($0) || body.contains($0) }) else { continue }
+            let count = terms.reduce(0) { $0 + body.components(separatedBy: $1).count - 1 }
+            var snippet = ""
+            var snippetLine = 0
+            for (offset, line) in ProseScanner.lines(of: document.text).enumerated() {
+                let normalized = SearchNormalizer.normalize(String(line))
+                guard let term = terms.first(where: { normalized.contains($0) }) else { continue }
+                snippet = excerpt(String(line), around: normalized.range(of: term), in: normalized)
+                snippetLine = offset + 1
+                break
+            }
+            hits.append(SearchHit(url: document.url, titleMatch: terms.allSatisfy { title.contains($0) },
+                                  count: count, snippet: snippet, line: snippetLine))
+        }
+        return hits.sorted {
+            if $0.titleMatch != $1.titleMatch { return $0.titleMatch }
+            return $0.count > $1.count
+        }
+    }
+
+    private static func excerpt(_ line: String, around match: Range<String.Index>?, in normalized: String) -> String {
+        let clean = line.trimmingCharacters(in: .whitespaces)
+        guard clean.count > 140, let match else { return clean }
+        // Normalization can shorten text, so map the match position proportionally.
+        let ratio = Double(normalized.distance(from: normalized.startIndex, to: match.lowerBound)) / Double(max(1, normalized.count))
+        let center = Int(ratio * Double(clean.count))
+        let start = max(0, center - 60)
+        let end = min(clean.count, start + 140)
+        let lower = clean.index(clean.startIndex, offsetBy: start)
+        let upper = clean.index(clean.startIndex, offsetBy: end)
+        return (start > 0 ? "…" : "") + clean[lower..<upper] + (end < clean.count ? "…" : "")
+    }
+}

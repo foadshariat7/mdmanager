@@ -1,0 +1,136 @@
+import SwiftUI
+import MarkVaultCore
+
+struct DocumentInspector: View {
+    @Bindable var store: LibraryStore
+    @Bindable var session: DocumentSession
+    @State private var tab = Tab.outline
+    private enum Tab: CaseIterable { case outline, links, details }
+    private var metadata: Bool { tab == .details }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 13) {
+                Button { tab = .outline } label: { Text("Outline").foregroundStyle(tab == .outline ? .primary : .secondary) }
+                Button { tab = .links } label: {
+                    HStack(spacing: 3) {
+                        Text("Links")
+                        let count = store.backlinks[session.id]?.count ?? 0
+                        if count > 0 { Text("\(count)").font(.system(size: 9)).foregroundStyle(VaultStyle.accent) }
+                    }.foregroundStyle(tab == .links ? .primary : .secondary)
+                }
+                Button { tab = .details } label: { Text("Details").foregroundStyle(tab == .details ? .primary : .secondary) }
+                Spacer()
+            }.font(.system(size: 11, weight: .medium)).buttonStyle(.plain).padding(18)
+            Divider().opacity(0.5)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if tab == .links {
+                        LinksPanel(store: store, session: session)
+                    } else if metadata {
+                        let matter = FrontMatter(session.text)
+                        Text("FRONT MATTER").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                            .padding(.bottom, 12)
+                        if matter.fields.isEmpty {
+                            Text("No metadata yet. Add a YAML block at the start of your note.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        ForEach(matter.fields.keys.sorted(), id: \.self) { key in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(key).font(.system(size: 10)).foregroundStyle(.secondary)
+                                Text(matter.fields[key] ?? "").font(.system(size: 11)).textSelection(.enabled)
+                            }.padding(.bottom, 12)
+                        }
+                        Divider().padding(.vertical, 8)
+                        Text("DIRECTION").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Picker("Direction", selection: Binding(get: { session.direction }, set: { session.setDirection($0) })) {
+                            Text("Automatic").tag(TextDirection.auto)
+                            Text("Left to right").tag(TextDirection.ltr)
+                            Text("Right to left").tag(TextDirection.rtl)
+                        }.labelsHidden().padding(.top, 7)
+                        Text("Saved in your note’s front matter.").font(.system(size: 10)).foregroundStyle(.tertiary)
+                    } else {
+                        Text("ON THIS PAGE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                            .padding(.bottom, 12)
+                        ForEach(session.rendered?.headings ?? []) { heading in
+                            Button {
+                                session.selectedHeading = heading.id
+                                session.reveal(line: heading.line)
+                            } label: {
+                                HStack(alignment: .top, spacing: 7) {
+                                    RoundedRectangle(cornerRadius: 1).fill(session.selectedHeading == heading.id ? VaultStyle.accent : .clear)
+                                        .frame(width: 2, height: 12)
+                                    Text(heading.title)
+                                        .font(.system(size: heading.level == 1 ? 11 : 10,
+                                                      weight: heading.level == 1 ? .medium : .regular))
+                                        .foregroundStyle(session.selectedHeading == heading.id ? VaultStyle.accent : .secondary)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                }.padding(.leading, CGFloat(max(0, heading.level - 2)) * 9).padding(.vertical, 7)
+                            }.buttonStyle(.plain)
+                        }
+                        if session.rendered?.headings.isEmpty == true {
+                            Text("Add a heading with # to give your note a little structure.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }.padding(16)
+            }
+            Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: "leaf").font(.system(size: 18)).foregroundStyle(VaultStyle.accent.opacity(0.6))
+                Text("One thought at a time.").font(.system(size: 10)).foregroundStyle(.tertiary)
+            }.padding(22)
+        }.background(.primary.opacity(0.015))
+    }
+}
+
+private struct LinksPanel: View {
+    @Bindable var store: LibraryStore
+    let session: DocumentSession
+
+    var body: some View {
+        let backlinks = store.backlinks[session.id] ?? []
+        let outgoing = WikiLinks.links(in: session.text)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("LINKED FROM").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                .padding(.bottom, 8)
+            if backlinks.isEmpty {
+                Text("No other note links here yet. Link to this note with [[\(session.title)]].")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            ForEach(backlinks) { link in
+                Button { Task { await store.open(link.source.url, line: link.line) } } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(link.source.title, systemImage: "arrow.turn.down.right")
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(VaultStyle.accent)
+                        Text(link.context).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                    }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).help("Open \(link.source.relativePath) at line \(link.line)")
+            }
+            Divider().padding(.vertical, 12)
+            Text("IN THIS NOTE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                .padding(.bottom, 8)
+            if outgoing.isEmpty {
+                Text("Type [[ and a note name to link to it.").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(outgoing.enumerated()), id: \.offset) { _, link in
+                let destination = store.resolve(link.target, from: session.id)
+                Button {
+                    var components = URLComponents()
+                    components.scheme = WikiLinks.scheme
+                    components.path = link.target
+                    if let url = components.url { store.followLink(url, from: session.id) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: destination == nil ? "questionmark.circle" : "doc.text")
+                            .foregroundStyle(destination == nil ? .orange : VaultStyle.accent)
+                        Text(link.alias ?? link.target).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }.font(.system(size: 11)).foregroundStyle(destination == nil ? .secondary : .primary)
+                        .padding(.vertical, 4).contentShape(Rectangle())
+                }.buttonStyle(.plain).help(destination == nil ? "Not created yet. Click to create it." : "Open note")
+            }
+        }
+    }
+}

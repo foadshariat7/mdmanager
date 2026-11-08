@@ -1,0 +1,884 @@
+import AppKit
+import Foundation
+import Observation
+import SwiftData
+import UniformTypeIdentifiers
+import OSLog
+import MarkVaultCore
+
+@MainActor @Observable
+final class LibraryStore {
+    var vaults: [VaultLocation] = []
+    var activeVault: VaultLocation?
+    var files: [VaultFile] = []
+    var folders: [FolderNode] = []
+    var sessions: [DocumentSession] = []
+    var selectedURL: URL?
+    var section: LibrarySection = .all
+    var folderFilter: String?
+    var query = ""
+    var isSearching = false
+    var isLoading = false
+    var errorMessage: String?
+    var toast: String?
+    var showPalette = false
+    var quickOpen = false
+    var showInspector = true
+    var showShortcuts = false
+    var sortByDate = false
+    var theme: PreviewTheme = .system {
+        didSet { sessions.forEach { $0.configure(theme: theme, fontSize: fontSize) } }
+    }
+    var fontSize = 17.0 {
+        didSet { sessions.forEach { $0.configure(theme: theme, fontSize: fontSize) } }
+    }
+    private(set) var favorites: Set<String> = []
+    private(set) var recent: Set<String> = []
+    private(set) var tagsByFile: [URL: [String]] = [:]
+    private(set) var taskFiles: Set<URL> = []
+    private var indexedTasks: [TaskItem] = []
+    /// Every task in the vault; open notes contribute their live (possibly unsaved) text.
+    var allTasks: [TaskItem] {
+        let open = Set(sessions.map(\.id))
+        let templateURLs = Set(templates.map(\.url))
+        let all = indexedTasks.filter { !open.contains($0.url) } + sessions.flatMap { TaskParser.tasks(in: $0.text, url: $0.id) }
+        // Template placeholders and empty "- [ ]" lines are not real tasks.
+        return all.filter { !templateURLs.contains($0.url) && !$0.text.isEmpty }
+    }
+    /// Ranked search results keyed by note; nil when not searching.
+    private(set) var searchHits: [URL: (rank: Int, hit: SearchHit)]?
+    /// Notes that link to each note, built from `[[wiki]]` and relative `.md` links.
+    private(set) var backlinks: [URL: [Backlink]] = [:]
+    private(set) var outgoingLinks: [URL: [NoteLink]] = [:]
+    /// `WikiLinks.key` of every note title and vault-relative path, used to mark missing links.
+    private(set) var noteKeys: Set<String> = []
+    @ObservationIgnored private var contents: [URL: String] = [:]
+    var tagFilter: String?
+    /// Tags with how many notes use them; nested tags like `project/alpha` are kept whole.
+    var tagCounts: [(tag: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for tags in tagsByFile.values { for tag in tags { counts[tag, default: 0] += 1 } }
+        return counts.map { ($0.key, $0.value) }.sorted { $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+    }
+    var tags: [String] { tagCounts.map(\.tag) }
+    var session: DocumentSession? { sessions.first { $0.id == selectedURL } }
+    var visibleFiles: [VaultFile] {
+        let result = files.filter { file in
+            if let folderFilter, !file.relativePath.hasPrefix(folderFilter + "/") { return false }
+            if let tagFilter, !(tagsByFile[file.url] ?? []).contains(where: { $0 == tagFilter || $0.hasPrefix(tagFilter + "/") }) {
+                return false
+            }
+            if let searchHits, searchHits[file.url] == nil { return false }
+            switch section {
+            case .all: return true
+            case .favorites: return favorites.contains(file.url.path)
+            case .recent: return recent.contains(file.url.path)
+            case .tasks: return taskFiles.contains(file.url)
+            }
+        }
+        if let searchHits { return result.sorted { (searchHits[$0.url]?.rank ?? .max) < (searchHits[$1.url]?.rank ?? .max) } }
+        return sortByDate ? result.sorted { $0.modified > $1.modified } : result
+    }
+
+    let fileService = FileService()
+    let recovery: RecoveryService
+    let history: HistoryService
+    var showHistory = false
+    /// Hides everything but the editor and keeps the caret line centered.
+    var focusMode = false
+
+    // MARK: Settings (persisted in UserDefaults)
+    var inboxName = UserDefaults.standard.string(forKey: "inboxName") ?? "Inbox" {
+        didSet { UserDefaults.standard.set(inboxName, forKey: "inboxName") }
+    }
+    /// Path of the vault quick capture writes to; empty means the vault that is open.
+    var captureVaultPath = UserDefaults.standard.string(forKey: "captureVaultPath") ?? "" {
+        didSet { UserDefaults.standard.set(captureVaultPath, forKey: "captureVaultPath") }
+    }
+    var dailyFolder = UserDefaults.standard.string(forKey: "dailyFolder") ?? "Daily" {
+        didSet { UserDefaults.standard.set(dailyFolder, forKey: "dailyFolder") }
+    }
+    var templatesFolder = UserDefaults.standard.string(forKey: "templatesFolder") ?? "Templates" {
+        didSet { UserDefaults.standard.set(templatesFolder, forKey: "templatesFolder") }
+    }
+    /// Notes in the vault's templates folder, offered by New from Template.
+    var templates: [VaultFile] {
+        let prefix = templatesFolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + "/"
+        return files.filter { $0.relativePath.hasPrefix(prefix) }
+    }
+    var isExporting = false
+    @ObservationIgnored private var container: ModelContainer?
+    @ObservationIgnored private var watcher: VaultWatcher?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var metadata: [String: NoteMetadata] = [:]
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var accessedURLs: [URL] = []
+    @ObservationIgnored private var undoTrash: (URL, URL, URL)?
+    var canUndoTrash: Bool { undoTrash != nil && toast?.hasSuffix("moved to Trash") == true }
+    /// The folder new notes go into: the selected folder, or the vault root.
+    var currentFolderURL: URL? {
+        guard let root = activeVault?.url else { return nil }
+        guard let folderFilter else { return root }
+        return root.appendingPathComponent(folderFilter, isDirectory: true)
+    }
+    @ObservationIgnored private let logger = Logger(subsystem: "MarkVault", category: "Library")
+
+    init() {
+        let support = URL.applicationSupportDirectory.appendingPathComponent("MarkVault", isDirectory: true)
+        recovery = RecoveryService(directory: support.appendingPathComponent("Recovery", isDirectory: true))
+        history = HistoryService(directory: support.appendingPathComponent("History", isDirectory: true))
+        do {
+            container = try ModelContainer(for: SavedVault.self, NoteMetadata.self)
+            if let container {
+                for record in try container.mainContext.fetch(FetchDescriptor<NoteMetadata>()) {
+                    metadata[record.path] = record
+                    if record.favorite { favorites.insert(record.path) }
+                    if record.lastOpened != nil { recent.insert(record.path) }
+                }
+            }
+        } catch { errorMessage = "Library metadata could not be opened: \(error.localizedDescription)" }
+        theme = PreviewTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "system") ?? .system
+        let storedFont = UserDefaults.standard.double(forKey: "fontSize")
+        fontSize = storedFont > 0 ? storedFont : 17
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        do {
+            let guide = URL.applicationSupportDirectory.appendingPathComponent("MarkVault/Getting Started", isDirectory: true)
+            if !FileManager.default.fileExists(atPath: guide.path) {
+                try FileManager.default.createDirectory(at: guide, withIntermediateDirectories: true)
+                for (name, text) in WelcomeNotes.notes {
+                    _ = try await fileService.create(name, text: text, in: guide)
+                }
+            }
+            vaults = [VaultLocation(url: guide, name: "Getting Started", isGuide: true)]
+            if let container {
+                for record in try container.mainContext.fetch(FetchDescriptor<SavedVault>()) {
+                    var stale = false
+                    do {
+                        let url = try URL(resolvingBookmarkData: record.bookmark,
+                            options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale)
+                        guard url.startAccessingSecurityScopedResource() else {
+                            throw CocoaError(.fileReadNoPermission)
+                        }
+                        accessedURLs.append(url)
+                        if stale {
+                            record.bookmark = try url.bookmarkData(options: .withSecurityScope,
+                                includingResourceValuesForKeys: nil, relativeTo: nil)
+                            try container.mainContext.save()
+                        }
+                        vaults.append(VaultLocation(url: url, name: record.name, isGuide: false))
+                    } catch {
+                        report(error, context: "Open \(record.name) again to restore folder access.")
+                    }
+                }
+            }
+            let last = UserDefaults.standard.string(forKey: "lastVault")
+            let vault = vaults.first { $0.url.path == last } ?? vaults[0]
+            await activate(vault)
+            let tabPaths = UserDefaults.standard.stringArray(forKey: "openTabs") ?? []
+            for path in tabPaths {
+                let url = URL(fileURLWithPath: path)
+                if FileManager.default.fileExists(atPath: path), vaults.contains(where: { path.hasPrefix($0.url.path + "/") }) {
+                    await open(url)
+                }
+            }
+            let lastNote = UserDefaults.standard.string(forKey: "lastNote")
+            let first = files.first { $0.url.path == lastNote } ??
+                files.first { $0.title == "Welcome to MarkVault" } ?? files.first
+            if let first { await open(first.url) }
+        } catch { report(error) }
+    }
+
+    func chooseVault() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Open a vault")
+        panel.message = String(localized: "Choose a folder of Markdown files. Your files stay in this folder.")
+        panel.prompt = String(localized: "Open Vault")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await addVault(url) }
+    }
+
+    func addVault(_ url: URL) async {
+        if let existing = vaults.first(where: { $0.url == url }) { await activate(existing); return }
+        do {
+            guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
+            accessedURLs.append(url)
+            let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+            if let container {
+                container.mainContext.insert(SavedVault(path: url.path, bookmark: bookmark, name: url.lastPathComponent))
+                try container.mainContext.save()
+            }
+            let vault = VaultLocation(url: url, name: url.lastPathComponent, isGuide: false)
+            vaults.append(vault)
+            await activate(vault)
+            if let first = files.first { await open(first.url) }
+        } catch { report(error) }
+    }
+
+    func activate(_ vault: VaultLocation) async {
+        activeVault = vault
+        section = .all
+        folderFilter = nil
+        tagFilter = nil
+        query = ""
+        searchHits = nil
+        UserDefaults.standard.set(vault.url.path, forKey: "lastVault")
+        watcher?.stop()
+        watcher = VaultWatcher(url: vault.url) { [weak self] in self?.scheduleRefresh() }
+        if watcher?.isWatching == false { errorMessage = "Live folder watching could not start. Reopen the vault to retry." }
+        await refresh()
+    }
+
+    func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task {
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            await refresh()
+            for session in sessions { await session.checkExternalChanges() }
+        }
+    }
+
+    func refresh() async {
+        guard let vault = activeVault else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let result = try await fileService.list(vault.url)
+            let folderPaths = try await fileService.folders(vault.url)
+            guard !Task.isCancelled, activeVault == vault else { return }
+            files = result
+            folders = FolderNode.tree(folders: folderPaths, files: result)
+            if let folderFilter, !folderPaths.contains(folderFilter) { self.folderFilter = nil }
+            var texts: [URL: String] = [:]
+            for file in result {
+                try Task.checkCancellation()
+                do { texts[file.url] = try await fileService.read(file.url, root: vault.url).text }
+                catch is CancellationError { return }
+                catch { logger.error("Index skipped a file: \(error.localizedDescription, privacy: .public)") }
+            }
+            guard activeVault == vault, !Task.isCancelled else { return }
+            let index = await Task.detached(priority: .userInitiated) { VaultIndexSnapshot(files: result, texts: texts) }.value
+            guard activeVault == vault, !Task.isCancelled else { return }
+            contents = texts
+            tagsByFile = index.tags
+            taskFiles = index.tasks
+            indexedTasks = index.taskItems
+            outgoingLinks = index.links
+            noteKeys = index.keys
+            backlinks = buildBacklinks()
+            sessions.forEach { $0.setNoteKeys(noteKeys) }
+            search()
+        } catch is CancellationError { return }
+        catch { report(error) }
+    }
+
+    // MARK: Links
+
+    /// Resolves a link target the way Obsidian-style vaults do: relative path first, then vault path, then title.
+    func resolve(_ target: String, from source: URL, in fileList: [VaultFile]? = nil) -> URL? {
+        guard let root = activeVault?.url else { return nil }
+        return LinkResolver.resolve(target, from: source, files: fileList ?? files, root: root)
+    }
+
+    private func buildBacklinks() -> [URL: [Backlink]] {
+        var result: [URL: [Backlink]] = [:]
+        let byURL = Dictionary(uniqueKeysWithValues: files.map { ($0.url, $0) })
+        for (source, links) in outgoingLinks {
+            guard let file = byURL[source] else { continue }
+            let lines = ProseScanner.lines(of: contents[source] ?? "")
+            for link in links {
+                guard let target = resolve(link.target, from: source), target != source else { continue }
+                let context = lines.indices.contains(link.line - 1) ? String(lines[link.line - 1]).trimmingCharacters(in: .whitespaces) : ""
+                result[target, default: []].append(Backlink(source: file, line: link.line, context: context))
+            }
+        }
+        return result.mapValues { $0.sorted { $0.source.title.localizedStandardCompare($1.source.title) == .orderedAscending } }
+    }
+
+    /// After notes move, rewrites links that pointed at them (and relative links inside moved notes).
+    /// Resolution uses the file list from before the move. Returns how many notes were changed.
+    private func updateLinks(moves: [URL: URL]) async -> Int {
+        guard let root = activeVault?.url, !moves.isEmpty else { return 0 }
+        let before = files
+        let movedTitles = Set(moves.keys.map { WikiLinks.key($0.deletingPathExtension().lastPathComponent) })
+        let movedNames = Set(moves.keys.map(\.lastPathComponent))
+        var changed = 0
+        var failures: [String] = []
+        for file in before {
+            let oldSource = file.url
+            let newSource = moves[oldSource] ?? oldSource
+            let session = sessions.first { $0.id == oldSource || $0.id == newSource }
+            // Cheap filter: skip notes that cannot mention a moved note (moved notes are always checked).
+            if moves[oldSource] == nil, session == nil, let cached = contents[oldSource] {
+                let mentions = movedNames.contains { cached.contains($0) || cached.contains($0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0) }
+                    || (cached.contains("[[") && movedTitles.contains { title in
+                        WikiLinks.links(in: cached).contains { WikiLinks.key(($0.target as NSString).lastPathComponent) == title }
+                    })
+                if !mentions { continue }
+            }
+            do {
+                let snapshot = session == nil ? try await fileService.read(newSource, root: root) : nil
+                guard let text = session?.text ?? snapshot?.text else { continue }
+                let updated = LinkRewriter.updatedText(text, oldSource: oldSource, moves: moves, files: before, root: root)
+                guard updated != text else { continue }
+                if let session {
+                    await session.snapshot(text, reason: "Before link update")
+                    session.edit(updated)
+                } else if let snapshot {
+                    try await history.snapshot(text, for: newSource, reason: "Before link update")
+                    _ = try await fileService.save(updated, at: newSource, root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+                }
+                changed += 1
+            } catch {
+                failures.append(newSource.deletingPathExtension().lastPathComponent)
+                logger.error("Link update skipped a note: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        if !failures.isEmpty {
+            errorMessage = String(localized: "Links could not be updated in: \(failures.joined(separator: ", ")). Those notes were left unchanged.")
+        }
+        return changed
+    }
+
+    private func linkToast(_ base: String, updated: Int) {
+        toast = updated == 0 ? base
+            : updated == 1 ? String(localized: "\(base) · links updated in 1 note")
+            : String(localized: "\(base) · links updated in \(updated) notes")
+    }
+
+    /// Checks or unchecks a task in its note, in the editor if the note is open, otherwise on disk.
+    func toggleTask(_ task: TaskItem) {
+        if let session = sessions.first(where: { $0.id == task.url }) {
+            if let updated = TaskParser.toggle(session.text, line: task.line) { session.edit(updated) }
+            return
+        }
+        guard let root = activeVault?.url else { return }
+        Task {
+            do {
+                let snapshot = try await fileService.read(task.url, root: root)
+                guard let updated = TaskParser.toggle(snapshot.text, line: task.line) else {
+                    errorMessage = String(localized: "That task moved. The list has been refreshed.")
+                    await refresh()
+                    return
+                }
+                _ = try await fileService.save(updated, at: task.url, root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+                contents[task.url] = updated
+                indexedTasks = indexedTasks.filter { $0.url != task.url } + TaskParser.tasks(in: updated, url: task.url)
+            } catch { report(error) }
+        }
+    }
+
+    /// Appends to `Inbox.md` at the root of the active vault, creating it if needed. Returns true on success.
+    /// The vault quick capture writes to: the chosen one if it is still available, otherwise the open vault.
+    var captureVault: VaultLocation? {
+        vaults.first { !captureVaultPath.isEmpty && $0.url.path == captureVaultPath } ?? activeVault
+    }
+
+    func capture(_ entry: String, asTask: Bool) async -> Bool {
+        guard let root = captureVault?.url, !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let title: String
+        do { title = try FileService.validName(inboxName.isEmpty ? "Inbox" : inboxName) }
+        catch { report(error, context: String(localized: "Check the inbox name in Settings.")); return false }
+        let inbox = root.appendingPathComponent(title + ".md")
+        do {
+            if let session = sessions.first(where: { $0.id.standardizedFileURL == inbox.standardizedFileURL }) {
+                session.edit(Inbox.appending(entry, asTask: asTask, to: session.text, title: title))
+                await session.save()
+            } else if FileManager.default.fileExists(atPath: inbox.path) {
+                let snapshot = try await fileService.read(inbox, root: root)
+                _ = try await fileService.save(Inbox.appending(entry, asTask: asTask, to: snapshot.text, title: title), at: inbox,
+                                               root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+            } else {
+                _ = try await fileService.create(title, text: Inbox.appending(entry, asTask: asTask, to: nil, title: title), in: root)
+            }
+            toast = asTask ? String(localized: "Task added to \(title)") : String(localized: "Added to \(title)")
+            scheduleRefresh()
+            return true
+        } catch {
+            report(error, context: String(localized: "Your capture was not saved."))
+            return false
+        }
+    }
+
+    /// Handles a link clicked in the preview.
+    func followLink(_ url: URL, from source: URL) {
+        if url.scheme == "vault-task", let line = Int(url.absoluteString.dropFirst("vault-task:".count)),
+           let session = sessions.first(where: { $0.id == source }) {
+            if let updated = TaskParser.toggle(session.text, line: line) { session.edit(updated) }
+            return
+        }
+        if url.scheme == "vault-tag" {
+            let raw = String(url.absoluteString.dropFirst("vault-tag:".count))
+            tagFilter = raw.removingPercentEncoding ?? raw
+            folderFilter = nil
+            section = .all
+            return
+        }
+        guard url.scheme == WikiLinks.scheme else { return }
+        let raw = String(url.absoluteString.dropFirst(WikiLinks.scheme.count + 1))
+        let target = raw.removingPercentEncoding ?? raw
+        if let destination = resolve(target, from: source) {
+            Task { await open(destination) }
+            return
+        }
+        let name = (WikiLinks.stripAnchor(target) as NSString).lastPathComponent
+        let title = name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
+        let alert = NSAlert()
+        alert.messageText = String(localized: "“\(title)” doesn’t exist yet")
+        alert.informativeText = String(localized: "Create it next to this note?")
+        alert.addButton(withTitle: String(localized: "Create Note"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn, let root = activeVault?.url else { return }
+        Task {
+            do {
+                let created = try await fileService.create(title, text: "# \(title)\n\n", in: source.deletingLastPathComponent(), root: root)
+                await refresh()
+                await open(created)
+            } catch { report(error) }
+        }
+    }
+
+    /// Opens a note and scrolls editor and preview to a source line.
+    func open(_ url: URL, line: Int) async {
+        await open(url)
+        sessions.first { $0.id == url }?.reveal(line: line)
+    }
+
+    func open(_ url: URL) async {
+        if sessions.contains(where: { $0.id == url }) { selectedURL = url; return }
+        guard let vault = vaults.first(where: { url.path.hasPrefix($0.url.path + "/") }) else { return }
+        do {
+            let snapshot = try await fileService.read(url, root: vault.url)
+            let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
+            session.setNoteKeys(noteKeys)
+            session.configure(theme: theme, fontSize: fontSize)
+            await session.recoverIfNeeded()
+            sessions.append(session)
+            persistWorkspace()
+            selectedURL = url
+            UserDefaults.standard.set(url.path, forKey: "lastNote")
+            let item = record(url)
+            item.lastOpened = .now
+            recent.insert(url.path)
+            try container?.mainContext.save()
+        } catch { report(error) }
+    }
+
+    func close(_ session: DocumentSession) async {
+        guard await session.flush() else { errorMessage = "Resolve this note’s save issue before closing it."; return }
+        sessions.removeAll { $0.id == session.id }
+        persistWorkspace()
+        if selectedURL == session.id { selectedURL = sessions.last?.id }
+    }
+
+    func search() {
+        searchTask?.cancel()
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty, activeVault != nil else { searchHits = nil; isSearching = false; return }
+        // Open notes are searched with their unsaved text.
+        var texts = contents
+        for session in sessions { texts[session.id] = session.text }
+        let documents = files.map { SearchDocument(url: $0.url, title: $0.title, relativePath: $0.relativePath, text: texts[$0.url] ?? "") }
+        isSearching = true
+        searchTask = Task {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            let hits = await Task.detached(priority: .userInitiated) { SearchEngine.search(query, in: documents) }.value
+            guard !Task.isCancelled else { return }
+            searchHits = Dictionary(uniqueKeysWithValues: hits.enumerated().map { ($0.element.url, (rank: $0.offset, hit: $0.element)) })
+            isSearching = false
+        }
+    }
+
+    private func record(_ url: URL) -> NoteMetadata {
+        if let existing = metadata[url.path] { return existing }
+        let new = NoteMetadata(path: url.path)
+        metadata[url.path] = new
+        container?.mainContext.insert(new)
+        return new
+    }
+
+    func toggleFavorite(_ url: URL) {
+        let item = record(url)
+        item.favorite.toggle()
+        if item.favorite { favorites.insert(url.path) } else { favorites.remove(url.path) }
+        do { try container?.mainContext.save() } catch { report(error) }
+    }
+
+    func promptForNote(template: String = "# {{title}}\n\n", in folderPath: String? = nil) {
+        guard let root = activeVault?.url else { return }
+        let directory = folderPath.map { root.appendingPathComponent($0, isDirectory: true) } ?? currentFolderURL ?? root
+        let place = directory == root ? (activeVault?.name ?? "") : directory.lastPathComponent
+        guard let name = askForName(title: String(localized: "A new thought"),
+                                    message: String(localized: "Give your note a name. It will be saved in “\(place)”."),
+                                    initial: String(localized: "Untitled"),
+                                    confirm: String(localized: "Create Note")) else { return }
+        let content = TemplateEngine.expand(template, title: name, clipboard: NSPasteboard.general.string(forType: .string) ?? "")
+        Task {
+            do {
+                let url = try await fileService.create(name, text: content, in: directory, root: root)
+                await refresh()
+                await open(url)
+                session?.mode = .split
+            } catch { report(error) }
+        }
+    }
+
+    /// Starts a new note from a note in the templates folder.
+    func newNote(fromTemplate file: VaultFile) {
+        Task {
+            guard let root = activeVault?.url else { return }
+            do {
+                let text = try await fileService.read(file.url, root: root).text
+                promptForNote(template: text)
+            } catch { report(error) }
+        }
+    }
+
+    /// Creates the templates folder with a starter template, then shows it.
+    func createTemplatesFolder() {
+        guard let root = activeVault?.url else { return }
+        Task {
+            do {
+                let name = try FileService.validName(templatesFolder.isEmpty ? "Templates" : templatesFolder)
+                let folder = root.appendingPathComponent(name, isDirectory: true)
+                if !FileManager.default.fileExists(atPath: folder.path) {
+                    _ = try await fileService.createFolder(name, in: root, root: root)
+                }
+                let sample = "# {{title}}\n\nCreated {{date}} at {{time}}\n\n## Notes\n\n"
+                let url = try await fileService.create("Example template", text: sample, in: folder, root: root)
+                await refresh()
+                folderFilter = name
+                section = .all
+                await open(url)
+            } catch { report(error) }
+        }
+    }
+
+    /// Opens today's note in the daily folder, creating it (from Templates/Daily.md if present) when missing.
+    func openDailyNote(for date: Date = .now) {
+        guard let root = activeVault?.url else { return }
+        Task {
+            do {
+                let folderName = try FileService.validName(dailyFolder.isEmpty ? "Daily" : dailyFolder)
+                let folder = root.appendingPathComponent(folderName, isDirectory: true)
+                let name = DailyNote.name(for: date)
+                let url = folder.appendingPathComponent(name + ".md")
+                if !FileManager.default.fileExists(atPath: url.path) {
+                    if !FileManager.default.fileExists(atPath: folder.path) {
+                        _ = try await fileService.createFolder(folderName, in: root, root: root)
+                    }
+                    var template = DailyNote.defaultTemplate
+                    if let custom = templates.first(where: { WikiLinks.key($0.title) == WikiLinks.key("Daily") }) {
+                        template = try await fileService.read(custom.url, root: root).text
+                    }
+                    _ = try await fileService.create(name, text: TemplateEngine.expand(template, title: name), in: folder, root: root)
+                    await refresh()
+                }
+                await open(url)
+            } catch { report(error, context: String(localized: "Today’s note could not be opened.")) }
+        }
+    }
+
+    /// Shows a small modal name prompt; returns nil on cancel.
+    func askForName(title: String, message: String = "", initial: String, confirm: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        let field = NSTextField(string: initial)
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 26)
+        field.baseWritingDirection = .natural
+        alert.accessoryView = field
+        alert.addButton(withTitle: confirm)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
+    }
+
+    // MARK: Folders
+
+    func newFolder(in parentPath: String? = nil) {
+        guard let root = activeVault?.url else { return }
+        let parent = parentPath.map { root.appendingPathComponent($0, isDirectory: true) } ?? root
+        guard let name = askForName(title: String(localized: "New folder"), initial: String(localized: "New Folder"),
+                                    confirm: String(localized: "Create Folder")) else { return }
+        Task {
+            do {
+                let url = try await fileService.createFolder(name, in: parent, root: root)
+                await refresh()
+                folderFilter = FileService.relativePath(of: url, in: root)
+                tagFilter = nil
+                section = .all
+            } catch { report(error) }
+        }
+    }
+
+    /// Saves and closes every open note inside `folder`. Returns false if one could not be saved.
+    private func closeSessions(inside folder: URL) async -> [URL]? {
+        let prefix = folder.standardizedFileURL.path + "/"
+        let inside = sessions.filter { $0.id.standardizedFileURL.path.hasPrefix(prefix) }
+        for session in inside where !(await session.flush()) {
+            errorMessage = String(localized: "Resolve “\(session.title)” before changing its folder.")
+            return nil
+        }
+        sessions.removeAll { inside.map(\.id).contains($0.id) }
+        if let selectedURL, inside.contains(where: { $0.id == selectedURL }) { self.selectedURL = sessions.last?.id }
+        persistWorkspace()
+        return inside.map(\.id)
+    }
+
+    func renameFolder(_ path: String) {
+        guard let root = activeVault?.url else { return }
+        let folder = root.appendingPathComponent(path, isDirectory: true)
+        guard let name = askForName(title: String(localized: "Rename folder"), initial: folder.lastPathComponent,
+                                    confirm: String(localized: "Rename")) else { return }
+        Task {
+            guard let reopened = await closeSessions(inside: folder) else { return }
+            do {
+                let destination = try await fileService.renameFolder(folder, to: name, root: root)
+                let oldPrefix = folder.standardizedFileURL.path + "/"
+                let newPrefix = destination.standardizedFileURL.path + "/"
+                for file in files where file.url.standardizedFileURL.path.hasPrefix(oldPrefix) {
+                    let moved = URL(fileURLWithPath: newPrefix + file.url.standardizedFileURL.path.dropFirst(oldPrefix.count))
+                    do { try await history.move(from: file.url, to: moved) }
+                    catch { logger.error("History not moved: \(error.localizedDescription, privacy: .public)") }
+                }
+                for (oldPath, item) in metadata where oldPath.hasPrefix(oldPrefix) {
+                    let newPath = newPrefix + oldPath.dropFirst(oldPrefix.count)
+                    metadata.removeValue(forKey: oldPath)
+                    item.path = newPath
+                    metadata[newPath] = item
+                    if favorites.remove(oldPath) != nil { favorites.insert(newPath) }
+                    if recent.remove(oldPath) != nil { recent.insert(newPath) }
+                }
+                try container?.mainContext.save()
+                let newRelative = FileService.relativePath(of: destination, in: root)
+                if let filter = folderFilter, filter == path || filter.hasPrefix(path + "/") {
+                    folderFilter = newRelative + filter.dropFirst(path.count)
+                }
+                var moves: [URL: URL] = [:]
+                for file in files where file.url.standardizedFileURL.path.hasPrefix(oldPrefix) {
+                    moves[file.url] = URL(fileURLWithPath: newPrefix + file.url.standardizedFileURL.path.dropFirst(oldPrefix.count))
+                }
+                let updated = await updateLinks(moves: moves)
+                await refresh()
+                for url in reopened {
+                    await open(URL(fileURLWithPath: newPrefix + url.standardizedFileURL.path.dropFirst(oldPrefix.count)))
+                }
+                linkToast(String(localized: "Folder renamed"), updated: updated)
+            } catch { report(error) }
+        }
+    }
+
+    func trashFolder(_ path: String) {
+        guard let root = activeVault?.url else { return }
+        let folder = root.appendingPathComponent(path, isDirectory: true)
+        let count = files.filter { $0.relativePath.hasPrefix(path + "/") }.count
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Move “\(folder.lastPathComponent)” to the Trash?")
+        alert.informativeText = count == 0 ? String(localized: "The folder is empty.")
+            : String(localized: "It contains \(count) notes. You can restore them from the Trash.")
+        alert.addButton(withTitle: String(localized: "Move to Trash"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            guard await closeSessions(inside: folder) != nil else { return }
+            do {
+                let location = try await fileService.trash(folder, root: root)
+                undoTrash = (location, folder, root)
+                if let filter = folderFilter, filter == path || filter.hasPrefix(path + "/") { folderFilter = nil }
+                toast = String(localized: "Folder moved to Trash")
+                await refresh()
+            } catch { report(error) }
+        }
+    }
+
+    func rename(_ url: URL) {
+        guard let root = activeVault?.url else { return }
+        guard let name = askForName(title: String(localized: "Rename note"),
+                                    initial: url.deletingPathExtension().lastPathComponent,
+                                    confirm: String(localized: "Rename")) else { return }
+        Task {
+            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            do {
+                let destination = try await fileService.rename(url, to: name, root: root)
+                try await history.move(from: url, to: destination)
+                sessions.removeAll { $0.id == url }
+                let item = record(url)
+                metadata.removeValue(forKey: url.path)
+                item.path = destination.path
+                metadata[destination.path] = item
+                if favorites.remove(url.path) != nil { favorites.insert(destination.path) }
+                try container?.mainContext.save()
+                let updated = await updateLinks(moves: [url: destination])
+                await refresh()
+                await open(destination)
+                linkToast(String(localized: "Note renamed"), updated: updated)
+            } catch { report(error) }
+        }
+    }
+
+    func duplicate(_ url: URL) {
+        guard let root = activeVault?.url else { return }
+        Task {
+            do {
+                let source = try await fileService.read(url, root: root)
+                let text = sessions.first(where: { $0.id == url })?.text ?? source.text
+                let destination = try await fileService.create(url.deletingPathExtension().lastPathComponent + " copy", text: text,
+                                                              in: url.deletingLastPathComponent(), root: root)
+                await refresh()
+                await open(destination)
+            } catch { report(error) }
+        }
+    }
+
+    func trash(_ url: URL) {
+        guard let root = activeVault?.url else { return }
+        Task {
+            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            do {
+                let location = try await fileService.trash(url, root: root)
+                undoTrash = (location, url, root)
+                sessions.removeAll { $0.id == url }
+                if selectedURL == url { selectedURL = sessions.last?.id }
+                toast = String(localized: "Note moved to Trash")
+                await refresh()
+            } catch { report(error) }
+        }
+    }
+
+    func restoreTrash() {
+        guard let (trashed, original, root) = undoTrash else { return }
+        Task {
+            do {
+                try await fileService.restore(trashed, to: original, root: root)
+                undoTrash = nil
+                toast = nil
+                await refresh()
+                if !original.hasDirectoryPath { await open(original) }
+            } catch { report(error) }
+        }
+    }
+
+    func copy(_ format: CopyFormat) {
+        guard let session else { return }
+        let rendered = session.rendered ?? MarkdownRenderer.render(session.text, direction: session.direction)
+        let plain = rendered.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        switch format {
+        case .markdown:
+            pasteboard.setString(session.text, forType: .string)
+        case .plainText:
+            pasteboard.setString(plain, forType: .string)
+        case .htmlSource:
+            pasteboard.setString(rendered.bodyHTML, forType: .string)
+        case .richText:
+            // Fragment keeps dir attributes so RTL paragraphs stay right-to-left in Mail, Pages, and Notes.
+            let fragment = "<meta charset=\"utf-8\"><div dir=\"\(session.direction.rawValue)\">\(rendered.bodyHTML)</div>"
+            pasteboard.setString(fragment, forType: .html)
+            if let attributed = NSAttributedString(html: Data(fragment.utf8), documentAttributes: nil),
+               let rtf = attributed.rtf(from: NSRange(location: 0, length: attributed.length), documentAttributes: [:]) {
+                pasteboard.setData(rtf, forType: .rtf)
+            }
+            pasteboard.setString(plain, forType: .string)
+        }
+        toast = String(localized: "Copied as \(format.title)")
+    }
+
+    /// Renders for export: always the light paper theme, so files look the same anywhere.
+    private func exportRendering(_ session: DocumentSession) -> RenderedDocument {
+        MarkdownRenderer.render(session.text, direction: session.direction, theme: .paper, fontSize: 16, noteKeys: noteKeys)
+    }
+
+    private func askForExportURL(_ session: DocumentSession, type: UTType) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = session.title + "." + (type.preferredFilenameExtension ?? "")
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func exportHTML() {
+        guard let session, let url = askForExportURL(session, type: .html) else { return }
+        let html = NoteExporter.standaloneHTML(exportRendering(session).html,
+                                               noteDirectory: session.id.deletingLastPathComponent(), root: session.root)
+        do {
+            try html.write(to: url, atomically: true, encoding: .utf8)
+            toast = String(localized: "Exported HTML")
+        } catch { report(error) }
+    }
+
+    func exportPDF() {
+        guard let session, let url = askForExportURL(session, type: .pdf) else { return }
+        let html = exportRendering(session).html
+        let assets = VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent())
+        isExporting = true
+        Task {
+            defer { isExporting = false }
+            do {
+                try await NoteExporter.exportPDF(html: html, to: url, assets: assets)
+                toast = String(localized: "Exported PDF")
+            } catch { report(error, context: String(localized: "The PDF could not be created.")) }
+        }
+    }
+
+    func flushAll() async -> Bool {
+        var success = true
+        for session in sessions where !(await session.flush()) { success = false }
+        return success
+    }
+
+    func persistWorkspace() {
+        UserDefaults.standard.set(sessions.map { $0.id.path }, forKey: "openTabs")
+        UserDefaults.standard.set(theme.rawValue, forKey: "theme")
+        UserDefaults.standard.set(fontSize, forKey: "fontSize")
+    }
+
+    func move(_ url: URL) {
+        guard let root = activeVault?.url else { return }
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Move note to folder")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.directoryURL = root
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        move(url, to: directory, root: root)
+    }
+
+    func move(_ url: URL, to directory: URL, root: URL) {
+        Task {
+            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            do {
+                let destination = try await fileService.move(url, to: directory, root: root)
+                guard destination != url else { return }
+                try await history.move(from: url, to: destination)
+                sessions.removeAll { $0.id == url }
+                let item = record(url)
+                metadata.removeValue(forKey: url.path)
+                item.path = destination.path
+                metadata[destination.path] = item
+                if favorites.remove(url.path) != nil { favorites.insert(destination.path) }
+                try container?.mainContext.save()
+                let updated = await updateLinks(moves: [url: destination])
+                await refresh()
+                await open(destination)
+                persistWorkspace()
+                linkToast(String(localized: "Note moved"), updated: updated)
+            } catch { report(error) }
+        }
+    }
+
+    func report(_ error: Error, context: String = "") {
+        logger.error("\(error.localizedDescription, privacy: .public)")
+        errorMessage = context.isEmpty ? error.localizedDescription : context + "\n" + error.localizedDescription
+    }
+}

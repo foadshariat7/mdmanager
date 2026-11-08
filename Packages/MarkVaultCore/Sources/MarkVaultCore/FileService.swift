@@ -1,0 +1,219 @@
+import Foundation
+import CryptoKit
+
+public struct FileSnapshot: Sendable {
+    public let text: String
+    public let data: Data
+    public let hadBOM: Bool
+}
+
+/// Serializes app file operations and checks disk revisions inside coordinated writes.
+public actor FileService {
+    public init() {}
+
+    public func validate(_ url: URL, root: URL) throws {
+        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolved.hasPrefix(resolvedRoot + "/") else { throw VaultError.outsideVault }
+    }
+
+    public func list(_ root: URL) throws -> [VaultFile] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey]
+        var enumerationError: Error?
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }) else { throw VaultError.missingFile }
+        var result: [VaultFile] = []
+        for case let url as URL in enumerator {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            guard values.isRegularFile == true, ["md", "markdown"].contains(url.pathExtension.lowercased()) else { continue }
+            try validate(url, root: root)
+            result.append(VaultFile(url: url, title: url.deletingPathExtension().lastPathComponent,
+                relativePath: Self.relativePath(of: url, in: root),
+                modified: values.contentModificationDate ?? .distantPast, size: values.fileSize ?? 0))
+        }
+        if let enumerationError { throw enumerationError }
+        return result.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    public func read(_ url: URL, root: URL) throws -> FileSnapshot {
+        try validate(url, root: root)
+        let data = try Data(contentsOf: url)
+        let bom = data.starts(with: [0xEF, 0xBB, 0xBF])
+        guard let text = String(data: bom ? Data(data.dropFirst(3)) : data, encoding: .utf8) else { throw VaultError.invalidEncoding }
+        return FileSnapshot(text: text, data: data, hadBOM: bom)
+    }
+
+    public func save(_ text: String, at url: URL, root: URL, expected: Data, hadBOM: Bool = false) throws -> Data {
+        try validate(url, root: root)
+        guard try Data(contentsOf: url) == expected else { throw VaultError.conflict }
+        let output = (hadBOM ? Data([0xEF, 0xBB, 0xBF]) : Data()) + Data(text.utf8)
+        var coordinationError: NSError?
+        var operationError: Error?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { coordinatedURL in
+            do {
+                let disk = try Data(contentsOf: coordinatedURL)
+                guard disk == expected else { throw VaultError.conflict }
+                guard FileManager.default.isWritableFile(atPath: coordinatedURL.path) else {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                try output.write(to: coordinatedURL, options: .atomic)
+            } catch { operationError = error }
+        }
+        if let coordinationError { throw coordinationError }
+        if let operationError { throw operationError }
+        return output
+    }
+
+    /// Path of `url` relative to `root`, robust to symlinked prefixes such as /var → /private/var.
+    public static func relativePath(of url: URL, in root: URL) -> String {
+        let base = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let parts = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard parts.count > base.count, Array(parts.prefix(base.count)) == base else { return "" }
+        return parts.dropFirst(base.count).joined(separator: "/")
+    }
+
+    /// Returns a trimmed single path component, or throws for names that could escape or hide.
+    public static func validName(_ name: String) throws -> String {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !clean.hasPrefix("."), !clean.contains("/"), !clean.contains(":"),
+              !clean.contains("\\") else { throw VaultError.invalidName }
+        return clean
+    }
+
+    /// Validates a directory that may be the vault root itself.
+    private func validateDirectory(_ directory: URL, root: URL) throws {
+        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolved == resolvedRoot || resolved.hasPrefix(resolvedRoot + "/") else { throw VaultError.outsideVault }
+    }
+
+    /// Creates a note in `directory`, which must be the vault `root` or inside it.
+    public func create(_ name: String, text: String, in directory: URL, root: URL? = nil) throws -> URL {
+        let clean = try Self.validName(name)
+        let lower = clean.lowercased()
+        let filename = lower.hasSuffix(".md") || lower.hasSuffix(".markdown") ? clean : clean + ".md"
+        try validateDirectory(directory, root: root ?? directory)
+        let url = directory.appendingPathComponent(filename)
+        try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+        return url
+    }
+
+    public func rename(_ url: URL, to name: String, root: URL) throws -> URL {
+        let clean = try Self.validName(name)
+        let lower = clean.lowercased()
+        let filename = lower.hasSuffix(".md") || lower.hasSuffix(".markdown") ? clean : clean + "." + url.pathExtension
+        let destination = url.deletingLastPathComponent().appendingPathComponent(filename)
+        try validate(url, root: root)
+        try validateDirectory(destination.deletingLastPathComponent(), root: root)
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    /// Relative paths of every visible, non-symlinked folder in the vault, including empty ones.
+    public func folders(_ root: URL) throws -> [String] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw VaultError.missingFile }
+        var result: [String] = []
+        for case let url as URL in enumerator {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            guard values.isDirectory == true, values.isPackage != true else { continue }
+            let relative = Self.relativePath(of: url, in: root)
+            if !relative.isEmpty { result.append(relative) }
+        }
+        return result.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    public func createFolder(_ name: String, in parent: URL, root: URL) throws -> URL {
+        let clean = try Self.validName(name)
+        try validateDirectory(parent, root: root)
+        let url = parent.appendingPathComponent(clean, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
+    public func renameFolder(_ url: URL, to name: String, root: URL) throws -> URL {
+        let clean = try Self.validName(name)
+        try validate(url, root: root)
+        let destination = url.deletingLastPathComponent().appendingPathComponent(clean, isDirectory: true)
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    public func trash(_ url: URL, root: URL) throws -> URL {
+        try validate(url, root: root)
+        var destination: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
+        guard let destination else { throw VaultError.missingFile }
+        return destination as URL
+    }
+
+    public func move(_ url: URL, to directory: URL, root: URL) throws -> URL {
+        let destination = directory.appendingPathComponent(url.lastPathComponent)
+        try validate(url, root: root)
+        try validate(destination, root: root)
+        guard destination != url else { return url }
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    public func restore(_ trashed: URL, to url: URL, root: URL) throws {
+        try validate(url, root: root)
+        try FileManager.default.moveItem(at: trashed, to: url)
+    }
+
+    public func search(_ query: String, files: [VaultFile], root: URL) throws -> [URL] {
+        let needle = SearchNormalizer.normalize(query)
+        var matches: [URL] = []
+        for file in files {
+            try Task.checkCancellation()
+            if SearchNormalizer.normalize(file.relativePath).contains(needle) {
+                matches.append(file.url)
+            } else {
+                let content = try read(file.url, root: root)
+                if SearchNormalizer.normalize(content.text).contains(needle) { matches.append(file.url) }
+            }
+        }
+        return matches
+    }
+}
+
+public struct RecoveryEntry: Codable, Sendable, Identifiable {
+    public var id: String { url.path }
+    public let url: URL
+    public let text: String
+    public let base: Data
+    public let date: Date
+    public init(url: URL, text: String, base: Data, date: Date = .now) {
+        self.url = url; self.text = text; self.base = base; self.date = date
+    }
+}
+
+public actor RecoveryService {
+    private let directory: URL
+    public init(directory: URL) { self.directory = directory }
+    private func location(_ url: URL) -> URL {
+        let hash = SHA256.hash(data: Data(url.path.utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(hash + ".json")
+    }
+    public func write(_ entry: RecoveryEntry) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(entry).write(to: location(entry.url), options: .atomic)
+    }
+    public func read(_ url: URL) throws -> RecoveryEntry? {
+        let path = location(url)
+        guard FileManager.default.fileExists(atPath: path.path) else { return nil }
+        return try JSONDecoder().decode(RecoveryEntry.self, from: Data(contentsOf: path))
+    }
+    public func clear(_ url: URL) throws {
+        let path = location(url)
+        if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+    }
+}
