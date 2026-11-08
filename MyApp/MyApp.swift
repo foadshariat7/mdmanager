@@ -259,6 +259,11 @@ final class MarkVaultDelegate: NSObject, NSApplicationDelegate {
 
     let services = ServicesProvider()
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard let store else { return }
+        Task { await store.importShareQueue() }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()

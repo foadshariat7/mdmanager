@@ -141,3 +141,25 @@ struct MarkVaultShortcuts: AppShortcutsProvider {
                     shortTitle: "Today’s Note", systemImageName: "calendar")
     }
 }
+
+// MARK: Share extension queue
+
+extension LibraryStore {
+    /// Adds items shared from other apps (via the Share extension) to the Inbox, then removes them from the queue.
+    /// Does nothing until an App Group is configured (Info.plist key `MarkVaultAppGroup`).
+    func importShareQueue() async {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "MarkVaultAppGroup") as? String,
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return }
+        let queue = container.appendingPathComponent("ShareQueue", isDirectory: true)
+        guard let items = try? FileManager.default.contentsOfDirectory(at: queue, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        let ordered = items.filter { $0.pathExtension == "txt" }.sorted {
+            ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+                < ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+        }
+        for item in ordered {
+            guard let text = try? String(contentsOf: item, encoding: .utf8) else { continue }
+            // Remove only after the capture is safely saved.
+            if await capture(text, asTask: false) { try? FileManager.default.removeItem(at: item) }
+        }
+    }
+}
