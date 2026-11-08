@@ -885,3 +885,16 @@ extension Result {
     #expect(!tags.contains("cooking"))
     #expect(SmartText.outline(of: "# A\n## B\ntext\n### C").contains("    - B"))
 }
+
+@Test func parsesGitPorcelainStatus() {
+    let output = " M notes/a.md\0?? new note.md\0R  b2.md\0b.md\0A  added.md\0UU clash.md\0 D gone.md\0MM both.md\0"
+    let states = GitStatus.parse(output)
+    #expect(states["notes/a.md"] == .modified)
+    #expect(states["new note.md"] == .untracked)
+    #expect(states["b2.md"] == .renamed)
+    #expect(states["b.md"] == nil)
+    #expect(states["added.md"] == .added)
+    #expect(states["clash.md"] == .conflicted)
+    #expect(states["gone.md"] == .deleted)
+    #expect(states["both.md"] == .modified)
+}

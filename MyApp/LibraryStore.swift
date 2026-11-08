@@ -423,6 +423,7 @@ final class LibraryStore {
             let present = Set(result.map(\.url))
             noteCache = noteCache.filter { present.contains($0.key) }
             applyIndex()
+            Task { await refreshGit() }
             updateSearchIndex(changed: computed.filter { !$0.2 && !warmed.contains($0.0.url) }.map { ($0.0, $0.1) },
                               present: Set(result.map(\.url.path)))
         } catch is CancellationError { return }
@@ -894,6 +895,43 @@ final class LibraryStore {
         Task {
             if let vault = vaults.first(where: { path.hasPrefix($0.url.path + "/") }), vault != activeVault { await activate(vault) }
             await open(url)
+        }
+    }
+
+    // MARK: Git
+
+    private(set) var isGitRepository = false
+    /// Git state per vault-relative path (modified, untracked…).
+    private(set) var gitStates: [String: GitStatus.State] = [:]
+    var gitName = UserDefaults.standard.string(forKey: "gitName") ?? "" {
+        didSet { UserDefaults.standard.set(gitName, forKey: "gitName") }
+    }
+    var gitEmail = UserDefaults.standard.string(forKey: "gitEmail") ?? "" {
+        didSet { UserDefaults.standard.set(gitEmail, forKey: "gitEmail") }
+    }
+    var gitChangeCount: Int { gitStates.count }
+
+    func refreshGit() async {
+        guard let root = activeVault?.url, !(activeVault?.isGuide ?? true) else {
+            isGitRepository = false; gitStates = [:]; return
+        }
+        isGitRepository = await GitService.isRepository(root)
+        gitStates = isGitRepository ? ((try? await GitService.status(root)) ?? [:]) : [:]
+    }
+
+    func commitChanges() {
+        guard let root = activeVault?.url, isGitRepository else { return }
+        guard let message = askForName(title: String(localized: "Commit changes"),
+                                       message: String(localized: "\(gitChangeCount) changed files in this vault"),
+                                       initial: String(localized: "Update notes"), confirm: String(localized: "Commit")),
+              !message.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Task {
+            _ = await flushAll()
+            do {
+                try await GitService.commit(root, message: message, name: gitName, email: gitEmail)
+                toast = String(localized: "Committed")
+            } catch { report(error) }
+            await refreshGit()
         }
     }
 

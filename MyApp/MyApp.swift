@@ -141,6 +141,8 @@ struct MarkVaultApp: App {
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
                 Button("Live") { store.session?.mode = .live }.keyboardShortcut("4", modifiers: [.command, .option])
                 Divider()
+                Button("Commit Changes…") { store.commitChanges() }
+                    .disabled(!store.isGitRepository || store.gitChangeCount == 0)
                 Menu("Smart Tools") {
                     ForEach(SmartTools.Action.allCases) { action in
                         Button(action.title) { store.runSmartTool(action) }
@@ -174,6 +176,12 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("Git") {
+                    TextField("Name for commits", text: $store.gitName)
+                    TextField("Email for commits", text: $store.gitEmail)
+                    Text("Used when the vault is a Git repository. MarkVault can’t read your ~/.gitconfig from its sandbox.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Section("On-device smart tools") {
                     Toggle("Summaries, tag suggestions, and outlines", isOn: $store.smartToolsEnabled)
                     Text(SmartTools.modelAvailable

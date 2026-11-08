@@ -98,6 +98,7 @@ struct NoteBrowser: View {
                             NoteRow(file: file, selected: store.selectedURL == file.url,
                                     favorite: store.favorites.contains(file.url.path),
                                     label: store.labels[file.url.path],
+                                    git: store.gitStates[file.relativePath],
                                     tags: store.tagsByFile[file.url] ?? [], card: layout == .grid,
                                     hit: store.searchHits?[file.url]?.hit, query: store.query) { open(file) }
                             .contextMenu { NoteContextMenu(store: store, file: file) }
@@ -118,6 +119,15 @@ struct NoteBrowser: View {
                 Circle().fill(VaultStyle.accent.opacity(0.6)).frame(width: 5, height: 5)
                 Text(store.isLoading ? "Updating library…" : "Everything stays on your Mac")
                     .font(.system(size: 9)).foregroundStyle(.secondary)
+                if store.isGitRepository {
+                    Button { store.commitChanges() } label: {
+                        Label(store.gitChangeCount == 0 ? "Git: clean" : "Commit \(store.gitChangeCount)", systemImage: "arrow.triangle.branch")
+                            .font(.system(size: 9))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(store.gitChangeCount == 0 ? Color.secondary : VaultStyle.accent)
+                    .disabled(store.gitChangeCount == 0)
+                    .help("Commit all changes in this vault")
+                }
                 if !store.largeFiles.isEmpty {
                     Text("· \(store.largeFiles.count) large notes not searchable")
                         .font(.system(size: 9)).foregroundStyle(.orange)
@@ -180,6 +190,7 @@ private struct NoteRow: View {
     let selected: Bool
     let favorite: Bool
     var label: LabelColor? = nil
+    var git: GitStatus.State? = nil
     let tags: [String]
     let card: Bool
     var hit: SearchHit? = nil
@@ -210,6 +221,12 @@ private struct NoteRow: View {
                         Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(selected ? VaultStyle.accent : .secondary)
                         Text(file.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
+                        if let git {
+                            Text(git.rawValue).font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .foregroundStyle(git == .untracked ? .green : git == .conflicted ? .red : .orange)
+                                .help(git == .untracked ? "New, not in Git yet" : git == .conflicted ? "Merge conflict" : "Changed since the last commit")
+                                .accessibilityLabel(Text(git == .untracked ? "Not in Git" : "Changed in Git"))
+                        }
                         if let label {
                             Circle().fill(label.color).frame(width: 7, height: 7).accessibilityLabel(Text(label.title))
                         }
