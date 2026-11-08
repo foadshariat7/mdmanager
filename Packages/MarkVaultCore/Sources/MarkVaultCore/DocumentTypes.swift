@@ -63,8 +63,7 @@ public struct FrontMatter: Sendable {
     }
 
     public init(_ source: String) {
-        let normalized = source.replacingOccurrences(of: "\r\n", with: "\n")
-        let lines = normalized.components(separatedBy: "\n")
+        let lines = ProseScanner.lines(of: source).map(String.init)
         guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else {
             body = source
             fields = [:]
@@ -80,18 +79,24 @@ public struct FrontMatter: Sendable {
         }
         fields = values
         bodyLineOffset = end + 1
-        body = lines.dropFirst(end + 1).joined(separator: "\n")
+        let rest = lines.dropFirst(end + 1)
+        body = rest.isEmpty ? "" : rest.joined(separator: "\n") + (ProseScanner.endsWithNewline(source) ? "\n" : "")
     }
 
+    /// Sets `dir:` in the front matter (adding a block if needed), changing nothing else and keeping line endings.
     public static func settingDirection(_ direction: TextDirection, in source: String) -> String {
-        let newline = source.contains("\r\n") ? "\r\n" : "\n"
-        var lines = source.components(separatedBy: newline)
-        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") {
-            if let index = lines[1..<end].firstIndex(where: { $0.hasPrefix("dir:") }) {
-                lines[index] = "dir: \(direction.rawValue)"
-            } else { lines.insert("dir: \(direction.rawValue)", at: end) }
-            return lines.joined(separator: newline)
+        var lines = ProseScanner.splitLines(source)
+        let value = "dir: \(direction.rawValue)"
+        if lines.first?.content == "---",
+           let end = lines.indices.dropFirst().first(where: { lines[$0].content == "---" }) {
+            if let index = (1..<end).first(where: { lines[$0].content.hasPrefix("dir:") }) {
+                lines[index].content = value
+            } else {
+                lines.insert(SourceLine(content: value, terminator: lines[0].terminator), at: end)
+            }
+            return ProseScanner.join(lines)
         }
-        return ["---", "dir: \(direction.rawValue)", "---", source].joined(separator: newline)
+        let newline = ProseScanner.newlineStyle(of: source)
+        return "---" + newline + value + newline + "---" + newline + source
     }
 }

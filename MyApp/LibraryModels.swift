@@ -57,6 +57,13 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 
 enum WorkspaceMode: String, CaseIterable {
     case editor = "Editor", split = "Split", preview = "Preview"
+    var title: String {
+        switch self {
+        case .editor: String(localized: "Editor")
+        case .split: String(localized: "Split")
+        case .preview: String(localized: "Preview")
+        }
+    }
     var icon: String {
         switch self {
         case .editor: "square.and.pencil"
@@ -206,6 +213,33 @@ enum BuiltInTemplate: CaseIterable, Identifiable {
         switch self {
         case .meeting: "# {{title}}\n\n{{date}} {{time}}\n\n## Attendees\n\n## Discussion\n\n## Action items\n\n- [ ] \n"
         case .journal: "# {{title}}\n\n{{weekday}}, {{date}}\n\n## On my mind\n\n## Today’s intention\n\n## Something worth remembering\n"
+        }
+    }
+}
+
+extension PreviewTheme {
+    var title: String {
+        switch self {
+        case .system: String(localized: "System")
+        case .paper: String(localized: "Paper")
+        case .sepia: String(localized: "Sepia")
+        case .midnight: String(localized: "Midnight")
+        case .contrast: String(localized: "High Contrast")
+        }
+    }
+}
+
+extension HistoryVersion {
+    /// Reasons are stored in English file names; show them in the user's language.
+    var reasonTitle: String {
+        switch reason {
+        case "Autosave", "auto": String(localized: "Autosave")
+        case "Saved version": String(localized: "Saved version")
+        case "Before restore": String(localized: "Before restore")
+        case "Before link update": String(localized: "Before link update")
+        case "Before using disk version": String(localized: "Before using disk version")
+        case "Replaced disk version": String(localized: "Replaced disk version")
+        default: reason
         }
     }
 }

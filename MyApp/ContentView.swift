@@ -93,7 +93,7 @@ struct ContentView: View {
 
 struct ShortcutGuide: View {
     @Environment(\.dismiss) private var dismiss
-    private let shortcuts = [
+    private let shortcuts: [(LocalizedStringKey, String)] = [
         ("New note", "⌘N"), ("New folder", "⌘⇧N"), ("Open vault", "⌘O"), ("Save", "⌘S"),
         ("Quick Open", "⌘P"), ("Command palette", "⌘⇧P"),
         ("Bold", "⌘B"), ("Italic", "⌘I"), ("Insert link", "⌘K"),
@@ -104,7 +104,7 @@ struct ShortcutGuide: View {
         VStack(alignment: .leading, spacing: 18) {
             Label("Keep your hands on the keys", systemImage: "command").font(.title2.bold())
             Text("A few shortcuts for a quieter workflow.").foregroundStyle(.secondary)
-            ForEach(shortcuts, id: \.0) { item in
+            ForEach(shortcuts, id: \.1) { item in
                 HStack { Text(item.0); Spacer(); Text(item.1).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
             }
             Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).frame(maxWidth: .infinity, alignment: .trailing)

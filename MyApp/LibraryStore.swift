@@ -144,7 +144,7 @@ final class LibraryStore {
                     if record.lastOpened != nil { recent.insert(record.path) }
                 }
             }
-        } catch { errorMessage = "Library metadata could not be opened: \(error.localizedDescription)" }
+        } catch { errorMessage = String(localized: "Library metadata could not be opened: \(error.localizedDescription)") }
         theme = PreviewTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "system") ?? .system
         let storedFont = UserDefaults.standard.double(forKey: "fontSize")
         fontSize = storedFont > 0 ? storedFont : 17
@@ -239,7 +239,7 @@ final class LibraryStore {
         UserDefaults.standard.set(vault.url.path, forKey: "lastVault")
         watcher?.stop()
         watcher = VaultWatcher(url: vault.url) { [weak self] in self?.scheduleRefresh() }
-        if watcher?.isWatching == false { errorMessage = "Live folder watching could not start. Reopen the vault to retry." }
+        if watcher?.isWatching == false { errorMessage = String(localized: "Live folder watching could not start. Reopen the vault to retry.") }
         await refresh()
     }
 
@@ -420,14 +420,16 @@ final class LibraryStore {
     /// Checks or unchecks a task in its note, in the editor if the note is open, otherwise on disk.
     func toggleTask(_ task: TaskItem) {
         if let session = sessions.first(where: { $0.id == task.url }) {
-            if let updated = TaskParser.toggle(session.text, line: task.line) { session.edit(updated) }
+            guard !session.isReadOnly else { return }
+            if let updated = TaskParser.toggle(session.text, line: task.line, expectedHash: task.lineHash) { session.edit(updated) }
+            else { toast = String(localized: "That task changed. The list has been updated.") }
             return
         }
         guard let root = activeVault?.url else { return }
         Task {
             do {
                 let snapshot = try await fileService.read(task.url, root: root)
-                guard let updated = TaskParser.toggle(snapshot.text, line: task.line) else {
+                guard let updated = TaskParser.toggle(snapshot.text, line: task.line, expectedHash: task.lineHash) else {
                     errorMessage = String(localized: "That task moved. The list has been refreshed.")
                     await refresh()
                     return
@@ -453,8 +455,15 @@ final class LibraryStore {
         let inbox = root.appendingPathComponent(title + ".md")
         do {
             if let session = sessions.first(where: { $0.id.standardizedFileURL == inbox.standardizedFileURL }) {
+                guard session.conflict == nil, !session.isReadOnly else {
+                    errorMessage = String(localized: "“\(title)” has changes to resolve first. Your capture was not saved.")
+                    return false
+                }
                 session.edit(Inbox.appending(entry, asTask: asTask, to: session.text, title: title))
-                await session.save()
+                guard await session.flush() else {
+                    errorMessage = String(localized: "“\(title)” could not be saved: \(session.saveProblem) Your capture is in the open note.")
+                    return false
+                }
             } else if FileManager.default.fileExists(atPath: inbox.path) {
                 let snapshot = try await fileService.read(inbox, root: root)
                 _ = try await fileService.save(Inbox.appending(entry, asTask: asTask, to: snapshot.text, title: title), at: inbox,
@@ -473,9 +482,12 @@ final class LibraryStore {
 
     /// Handles a link clicked in the preview.
     func followLink(_ url: URL, from source: URL) {
-        if url.scheme == "vault-task", let line = Int(url.absoluteString.dropFirst("vault-task:".count)),
-           let session = sessions.first(where: { $0.id == source }) {
-            if let updated = TaskParser.toggle(session.text, line: line) { session.edit(updated) }
+        if url.scheme == "vault-task", let session = sessions.first(where: { $0.id == source }) {
+            let parts = url.absoluteString.dropFirst("vault-task:".count).split(separator: "-", maxSplits: 1)
+            guard let line = parts.first.flatMap({ Int($0) }), !session.isReadOnly else { return }
+            let hash = parts.count > 1 ? String(parts[1]) : nil
+            if let updated = TaskParser.toggle(session.text, line: line, expectedHash: hash) { session.edit(updated) }
+            else { toast = String(localized: "The note changed. Click the checkbox again.") }
             return
         }
         if url.scheme == "vault-tag" {
@@ -537,7 +549,7 @@ final class LibraryStore {
     }
 
     func close(_ session: DocumentSession) async {
-        guard await session.flush() else { errorMessage = "Resolve this note’s save issue before closing it."; return }
+        guard await session.flush() else { errorMessage = String(localized: "Resolve this note’s save issue before closing it."); return }
         sessions.removeAll { $0.id == session.id }
         persistWorkspace()
         if selectedURL == session.id { selectedURL = sessions.last?.id }
@@ -686,10 +698,24 @@ final class LibraryStore {
     }
 
     /// Saves and closes every open note inside `folder`. Returns false if one could not be saved.
+    /// Saves and locks an open note before its file is renamed, moved, or trashed.
+    /// Returns false (and unlocks) if it could not be saved.
+    private func prepareForFileChange(_ url: URL) async -> Bool {
+        guard let session = sessions.first(where: { $0.id == url }) else { return true }
+        session.isReadOnly = true
+        if await session.flush() { return true }
+        session.isReadOnly = false
+        return false
+    }
+
+    private func unlock(_ url: URL) { sessions.first { $0.id == url }?.isReadOnly = false }
+
     private func closeSessions(inside folder: URL) async -> [URL]? {
         let prefix = folder.standardizedFileURL.path + "/"
         let inside = sessions.filter { $0.id.standardizedFileURL.path.hasPrefix(prefix) }
+        inside.forEach { $0.isReadOnly = true }
         for session in inside where !(await session.flush()) {
+            inside.forEach { $0.isReadOnly = false }
             errorMessage = String(localized: "Resolve “\(session.title)” before changing its folder.")
             return nil
         }
@@ -712,6 +738,7 @@ final class LibraryStore {
                 let newPrefix = destination.standardizedFileURL.path + "/"
                 for file in files where file.url.standardizedFileURL.path.hasPrefix(oldPrefix) {
                     let moved = URL(fileURLWithPath: newPrefix + file.url.standardizedFileURL.path.dropFirst(oldPrefix.count))
+                    try? await recovery.clear(file.url)
                     do { try await history.move(from: file.url, to: moved) }
                     catch { logger.error("History not moved: \(error.localizedDescription, privacy: .public)") }
                 }
@@ -772,10 +799,11 @@ final class LibraryStore {
                                     initial: url.deletingPathExtension().lastPathComponent,
                                     confirm: String(localized: "Rename")) else { return }
         Task {
-            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            guard await prepareForFileChange(url) else { return }
             do {
                 let destination = try await fileService.rename(url, to: name, root: root)
                 try await history.move(from: url, to: destination)
+                try? await recovery.clear(url)
                 sessions.removeAll { $0.id == url }
                 let item = record(url)
                 metadata.removeValue(forKey: url.path)
@@ -787,7 +815,7 @@ final class LibraryStore {
                 await refresh()
                 await open(destination)
                 linkToast(String(localized: "Note renamed"), updated: updated)
-            } catch { report(error) }
+            } catch { unlock(url); report(error) }
         }
     }
 
@@ -808,7 +836,7 @@ final class LibraryStore {
     func trash(_ url: URL) {
         guard let root = activeVault?.url else { return }
         Task {
-            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            guard await prepareForFileChange(url) else { return }
             do {
                 let location = try await fileService.trash(url, root: root)
                 undoTrash = (location, url, root)
@@ -816,7 +844,7 @@ final class LibraryStore {
                 if selectedURL == url { selectedURL = sessions.last?.id }
                 toast = String(localized: "Note moved to Trash")
                 await refresh()
-            } catch { report(error) }
+            } catch { unlock(url); report(error) }
         }
     }
 
@@ -925,11 +953,12 @@ final class LibraryStore {
 
     func move(_ url: URL, to directory: URL, root: URL) {
         Task {
-            if let session = sessions.first(where: { $0.id == url }), !(await session.flush()) { return }
+            guard await prepareForFileChange(url) else { return }
             do {
                 let destination = try await fileService.move(url, to: directory, root: root)
-                guard destination != url else { return }
+                guard destination != url else { unlock(url); return }
                 try await history.move(from: url, to: destination)
+                try? await recovery.clear(url)
                 sessions.removeAll { $0.id == url }
                 let item = record(url)
                 metadata.removeValue(forKey: url.path)
@@ -942,7 +971,7 @@ final class LibraryStore {
                 await open(destination)
                 persistWorkspace()
                 linkToast(String(localized: "Note moved"), updated: updated)
-            } catch { report(error) }
+            } catch { unlock(url); report(error) }
         }
     }
 

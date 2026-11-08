@@ -95,7 +95,7 @@ struct MarkVaultApp: App {
         Settings {
             Form {
                 Picker("Preview theme", selection: $store.theme) {
-                    ForEach(PreviewTheme.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                    ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
                 Section("Quick capture") {
@@ -105,11 +105,11 @@ struct MarkVaultApp: App {
                         Text("The vault that is open").tag("")
                         ForEach(store.vaults) { vault in Text(vault.name).tag(vault.url.path) }
                     }
-                    TextField("Inbox note", text: $store.inboxName, prompt: Text("Inbox"))
+                    TextField("Inbox note", text: $store.inboxName, prompt: Text(verbatim: "Inbox"))
                 }
                 Section("Folders in each vault") {
-                    TextField("Daily notes", text: $store.dailyFolder, prompt: Text("Daily"))
-                    TextField("Templates", text: $store.templatesFolder, prompt: Text("Templates"))
+                    TextField("Daily notes", text: $store.dailyFolder, prompt: Text(verbatim: "Daily"))
+                    TextField("Templates", text: $store.templatesFolder, prompt: Text(verbatim: "Templates"))
                     Text("Notes in the templates folder appear in New from Template. A template named “Daily” shapes daily notes. Placeholders: {{title}} {{date}} {{time}} {{weekday}} {{clipboard}}")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -175,7 +175,7 @@ final class MarkVaultDelegate: NSObject, NSApplicationDelegate {
             for url in urls {
                 if url.hasDirectoryPath { await store.addVault(url) }
                 else if store.vaults.contains(where: { url.path.hasPrefix($0.url.path + "/") }) { await store.open(url) }
-                else { store.errorMessage = "Open this note’s containing folder as a vault to grant access."; store.chooseVault() }
+                else { store.errorMessage = String(localized: "Open this note’s containing folder as a vault to grant access."); store.chooseVault() }
             }
         }
     }

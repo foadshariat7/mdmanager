@@ -7,37 +7,34 @@ public enum LinkRewriter {
     /// without its `#anchor` (percent-decoded for Markdown links) and returns a replacement, or nil to keep it.
     /// Labels, aliases, and anchors are preserved.
     public static func retarget(in source: String, _ transform: (String, LinkKind) -> String?) -> String {
-        let matter = FrontMatter(source)
-        let newline = source.contains("\r\n") ? "\r\n" : "\n"
-        var lines = ProseScanner.lines(of: source).map(String.init)
-        let bodyLines = Array(ProseScanner.lines(of: source).dropFirst(matter.bodyLineOffset))
-        let body = bodyLines.joined(separator: "\n")
-        // UTF-16 offset where each body line starts inside `body`, to place segments within their line.
-        var lineStarts: [Int] = []
-        var offset = 0
-        for line in bodyLines { lineStarts.append(offset); offset += line.utf16.count + 1 }
+        let offset = FrontMatter(source).bodyLineOffset
+        var lines = ProseScanner.splitLines(source)
+        guard lines.count > offset else { return source }
+        let body = lines[offset...].map(\.content).joined(separator: "\n")
         var segmentsByLine: [Int: [(location: Int, text: String)]] = [:]
         ProseScanner.forEachProseSegment(in: body) { segment, line in
-            let absolute = body.utf16.distance(from: body.startIndex, to: segment.startIndex)
-            segmentsByLine[line, default: []].append((absolute - lineStarts[line - 1], String(segment)))
+            // Each segment is a slice of its own line string.
+            let location = segment.base.utf16.distance(from: segment.base.startIndex, to: segment.startIndex)
+            segmentsByLine[line, default: []].append((location, String(segment)))
         }
         var changed = false
         for (lineNumber, segments) in segmentsByLine {
-            let original = String(bodyLines[lineNumber - 1])
-            var rewritten = original
-            for segment in segments.reversed() {
-                let lower = segment.location
+            let index = offset + lineNumber - 1
+            guard lines.indices.contains(index) else { continue }
+            var rewritten = lines[index].content
+            for segment in segments.sorted(by: { $0.location > $1.location }) {
                 let updated = retargetSegment(segment.text, transform)
                 guard updated != segment.text else { continue }
-                rewritten = (rewritten as NSString).replacingCharacters(in: NSRange(location: lower, length: segment.text.utf16.count), with: updated)
+                rewritten = (rewritten as NSString).replacingCharacters(
+                    in: NSRange(location: segment.location, length: segment.text.utf16.count), with: updated)
             }
-            if rewritten != original {
-                lines[matter.bodyLineOffset + lineNumber - 1] = rewritten
+            if rewritten != lines[index].content {
+                lines[index].content = rewritten
                 changed = true
             }
         }
-        guard changed else { return source }
-        return lines.joined(separator: newline) + (source.hasSuffix("\n") ? newline : "")
+        // Original line endings are kept line by line.
+        return changed ? ProseScanner.join(lines) : source
     }
 
     private static func retargetSegment(_ text: String, _ transform: (String, LinkKind) -> String?) -> String {

@@ -7,7 +7,16 @@ struct TaskHub: View {
     @State private var filter = Filter.open
     @State private var query = ""
 
-    private enum Filter: String, CaseIterable { case open = "Open", done = "Done", all = "All" }
+    private enum Filter: String, CaseIterable {
+        case open, done, all
+        var title: String {
+            switch self {
+            case .open: String(localized: "taskFilter.open", defaultValue: "Open", comment: "Task filter: tasks not done yet")
+            case .done: String(localized: "taskFilter.done", defaultValue: "Done", comment: "Task filter: finished tasks")
+            case .all: String(localized: "taskFilter.all", defaultValue: "All", comment: "Task filter: every task")
+            }
+        }
+    }
 
     private struct Group: Identifiable {
         let id: String
@@ -73,7 +82,7 @@ struct TaskHub: View {
             .padding(.horizontal, 18)
 
             Picker("Show", selection: $filter) {
-                ForEach(Filter.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 18).padding(.vertical, 12)
             Divider().opacity(0.5)
@@ -134,7 +143,7 @@ private struct TaskRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         if task.highPriority { Image(systemName: "exclamationmark.2").font(.system(size: 9, weight: .bold)).foregroundStyle(.red) }
-                        Text(task.text.isEmpty ? "Untitled task" : task.text)
+                        Text(task.text.isEmpty ? String(localized: "Untitled task") : task.text)
                             .font(.system(size: 12))
                             .strikethrough(task.done)
                             .foregroundStyle(task.done ? .secondary : .primary)

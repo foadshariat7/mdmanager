@@ -63,6 +63,7 @@ public enum MarkdownRenderer {
         var headings: [Heading] = []
         let dir = direction.rawValue
         let lineOffset = matter.bodyLineOffset
+        let sourceLines = source.contains("[") ? ProseScanner.lines(of: source) : []
         /// 1-based line in the full source (front matter included), used for editor ↔ preview sync.
         func line(_ node: any Markup) -> String {
             guard let start = node.range?.lowerBound.line else { return "" }
@@ -94,7 +95,9 @@ public enum MarkdownRenderer {
                 let sourceLine = (item.range?.lowerBound.line ?? 0) + lineOffset
                 let check = item.checkbox.map { box in
                     let checked = box == .checked
-                    return "<a class=\"task-box\(checked ? " checked" : "")\" href=\"vault-task:\(sourceLine)\" role=\"checkbox\" aria-checked=\"\(checked)\" title=\"\(checked ? "Mark as not done" : "Mark as done")\"></a>"
+                    // The line fingerprint lets the app refuse a click if the note changed since this render.
+                    let hash = sourceLines.indices.contains(sourceLine - 1) ? TaskParser.lineHash(sourceLines[sourceLine - 1]) : ""
+                    return "<a class=\"task-box\(checked ? " checked" : "")\" href=\"vault-task:\(sourceLine)-\(hash)\" role=\"checkbox\" aria-checked=\"\(checked)\" title=\"\(checked ? "Mark as not done" : "Mark as done")\"></a>"
                 } ?? ""
                 return "<li\(item.checkbox == nil ? "" : " class=\"task\(item.checkbox == .checked ? " done" : "")\"") dir=\"\(dir)\"\(line(item))>\(check)\(children(node))</li>"
             case is Table: return "<div class=\"table-scroll\"\(line(node))><table>\(children(node))</table></div>"

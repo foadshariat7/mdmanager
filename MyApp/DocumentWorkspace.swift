@@ -27,7 +27,7 @@ struct DocumentWorkspace: View {
             HStack(spacing: 12) {
                 Picker("Display mode", selection: $session.mode) {
                     ForEach(WorkspaceMode.allCases, id: \.self) { mode in
-                        Label(mode.rawValue, systemImage: mode.icon).tag(mode)
+                        Label(mode.title, systemImage: mode.icon).tag(mode)
                     }
                 }.pickerStyle(.segmented).frame(maxWidth: 280)
                 Spacer()
@@ -44,7 +44,7 @@ struct DocumentWorkspace: View {
                 }.menuStyle(.borderlessButton).fixedSize().help("Writing direction (⌘⇧D cycles)")
                 Menu {
                     ForEach(PreviewTheme.allCases, id: \.self) { theme in
-                        Button(theme.rawValue.capitalized) { store.theme = theme }
+                        Button(theme.title) { store.theme = theme }
                     }
                     Divider()
                     Button("Larger Text") { store.fontSize = min(28, store.fontSize + 1) }

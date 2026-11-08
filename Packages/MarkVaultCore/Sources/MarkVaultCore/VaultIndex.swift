@@ -1,26 +1,83 @@
 import Foundation
 
+/// One source line and the exact terminator that ended it ("\n", "\r\n", "\r", or "" for the last line).
+public struct SourceLine: Sendable, Equatable {
+    public var content: String
+    public let terminator: String
+}
+
+/// Tracks fenced code blocks: a fence of N backticks or tildes closes only with the same character, at least N long.
+public struct FenceTracker {
+    private var open: (character: Character, length: Int)?
+    public init() {}
+
+    /// Returns true when `line` is a fence line or inside a fenced block.
+    public mutating func consume<S: StringProtocol>(_ line: S) -> Bool {
+        let trimmed = line.drop { $0 == " " }
+        if line.count - trimmed.count < 4, let character = trimmed.first, character == "`" || character == "~" {
+            let length = trimmed.prefix { $0 == character }.count
+            if length >= 3 {
+                let rest = trimmed.dropFirst(length)
+                if let current = open {
+                    if current.character == character, length >= current.length, rest.allSatisfy(\.isWhitespace) { open = nil }
+                    return true
+                }
+                // A backtick fence's info string may not contain backticks (that is inline code instead).
+                if character == "`", rest.contains("`") { return open != nil }
+                open = (character, length)
+                return true
+            }
+        }
+        return open != nil
+    }
+}
+
 /// Splits Markdown into prose and code so tags and links inside code are ignored.
 public enum ProseScanner {
-    /// Calls `body` for every prose segment with its 1-based source line.
-    /// Source lines without terminators (handles \n and \r\n); a trailing newline adds no extra line.
-    public static func lines(of text: String) -> [Substring] {
-        var result = text.split(separator: "\n", omittingEmptySubsequences: false)
-        if text.hasSuffix("\n") { result.removeLast() }
-        return result.map { $0.hasSuffix("\r") ? $0.dropLast() : $0 }
+    /// Splits text into lines, keeping each line's terminator so rewrites never change line endings.
+    public static func splitLines(_ text: String) -> [SourceLine] {
+        var result: [SourceLine] = []
+        var start = text.startIndex
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            let next = text.index(after: index)
+            // "\r\n" is a single Character in Swift, so it is matched here as one terminator.
+            if character == "\n" || character == "\r\n" || character == "\r" {
+                result.append(SourceLine(content: String(text[start..<index]), terminator: String(character)))
+                start = next
+            }
+            index = next
+        }
+        if start < text.endIndex { result.append(SourceLine(content: String(text[start...]), terminator: "")) }
+        return result
     }
 
+    public static func join(_ lines: [SourceLine]) -> String {
+        lines.map { $0.content + $0.terminator }.joined()
+    }
+
+    /// Source lines without terminators; a trailing newline adds no extra line, and "" has no lines.
+    public static func lines(of text: String) -> [Substring] {
+        splitLines(text).map { Substring($0.content) }
+    }
+
+    /// The line ending the text already uses ("\n" when it has none).
+    public static func newlineStyle(of text: String) -> String {
+        splitLines(text).first { !$0.terminator.isEmpty }?.terminator ?? "\n"
+    }
+
+    public static func endsWithNewline(_ text: String) -> Bool {
+        guard let last = text.last else { return false }
+        return last == "\n" || last == "\r\n" || last == "\r"
+    }
+
+    /// Calls `body` for every prose segment (outside fenced and inline code) with its 1-based source line.
     public static func forEachProseSegment(in text: String, _ body: (Substring, Int) -> Void) {
-        var fence: String?
+        var fences = FenceTracker()
         for (offset, line) in lines(of: text).enumerated() {
             let lineNumber = offset + 1
-            let trimmed = line.drop { $0 == " " }
-            let leading = line.count - trimmed.count
-            if leading < 4, let marker = ["```", "~~~"].first(where: { trimmed.hasPrefix($0) }) {
-                if fence == nil { fence = marker } else if fence == marker { fence = nil }
-                continue
-            }
-            guard fence == nil else { continue }
+            if fences.consume(line) { continue }
             // Inline code: a run of N backticks closes only with a run of N backticks.
             var segmentStart = line.startIndex
             var index = line.startIndex
@@ -116,7 +173,8 @@ public enum WikiLinks {
             var rewritten = String(line)
             // Right-to-left so earlier offsets stay valid after each replacement.
             for segment in (proseByLine[offset + 1] ?? []).reversed() where segment.contains("[[") {
-                let lower = line.utf16.distance(from: line.startIndex, to: segment.startIndex)
+                // Each segment is a slice of its own line string, so measure against `segment.base`.
+                let lower = segment.base.utf16.distance(from: segment.base.startIndex, to: segment.startIndex)
                 let length = segment.utf16.count
                 let text = String(segment)
                 let ns = text as NSString

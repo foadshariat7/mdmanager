@@ -25,6 +25,8 @@ final class DocumentSession: Identifiable {
     var previewScroll: ScrollRequest?
     var mode: WorkspaceMode = .preview
     var isDirty: Bool { text != savedText }
+    /// Set while the note's file is being renamed or moved, so no keystroke goes to the old path.
+    var isReadOnly = false
     var words: Int { text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
     var readingMinutes: Int { max(1, words / 220) }
     @ObservationIgnored private let files: FileService
@@ -69,13 +71,14 @@ final class DocumentSession: Identifiable {
             guard let self else { return }
             do {
                 try await Task.sleep(for: .milliseconds(150))
-                try await recovery.write(RecoveryEntry(url: id, text: text, base: base))
+                // A save may have finished during the pause; writing then would leave a stale entry behind.
+                if isDirty { try await recovery.write(RecoveryEntry(url: id, text: text, base: base)) }
                 try await Task.sleep(for: .milliseconds(550))
                 await save()
             } catch is CancellationError {
                 return
             } catch {
-                errorMessage = "Recovery could not be written: \(error.localizedDescription)"
+                errorMessage = String(localized: "Recovery could not be written: \(error.localizedDescription)")
             }
         }
     }
@@ -117,7 +120,13 @@ final class DocumentSession: Identifiable {
 
     func recoverIfNeeded() async {
         do {
-            guard let entry = try await recovery.read(id), entry.text != text else { return }
+            guard let entry = try await recovery.read(id) else { return }
+            // Ignore entries that hold nothing unsaved: same as the text they were based on, or as the file now.
+            let entryBase = entry.base.starts(with: [0xEF, 0xBB, 0xBF]) ? Data(entry.base.dropFirst(3)) : entry.base
+            if entry.text == text || entry.text == String(data: entryBase, encoding: .utf8) {
+                try await recovery.clear(id)
+                return
+            }
             recovered = true
             text = entry.text
             direction = FrontMatter(text).direction
@@ -132,7 +141,7 @@ final class DocumentSession: Identifiable {
         guard isDirty, !isSaving, conflict == nil else { return }
         isSaving = true
         let source = text
-        let currentRevision = revision
+        var succeeded = false
         do {
             try await recovery.write(RecoveryEntry(url: id, text: source, base: base))
             // Keep the version being replaced, at most every 5 minutes while writing.
@@ -141,13 +150,16 @@ final class DocumentSession: Identifiable {
             base = data
             savedText = source
             recovered = false
-            if currentRevision == revision { try await recovery.clear(id) }
+            succeeded = true
+            // Clear only when nothing newer is pending; typing during the save keeps its own entry.
+            if !isDirty { try await recovery.clear(id) }
         } catch VaultError.conflict {
             do { conflict = try await files.read(id, root: root) }
             catch { errorMessage = error.localizedDescription }
         } catch { errorMessage = error.localizedDescription }
         isSaving = false
-        if isDirty, conflict == nil, errorMessage == nil { await save() }
+        // Text typed during the save is saved right away (an older, unrelated error no longer blocks this).
+        if succeeded, isDirty, conflict == nil { await save() }
     }
 
     /// Writes a version; failures are shown but never block saving.
@@ -196,6 +208,7 @@ final class DocumentSession: Identifiable {
             let archive = id.appendingPathExtension("conflict-\(UUID().uuidString)")
             try await recovery.write(RecoveryEntry(url: archive, text: keepMine ? external.text : text, base: base))
             base = external.data
+            hadBOM = external.hadBOM
             savedText = external.text
             conflict = nil
             errorMessage = nil

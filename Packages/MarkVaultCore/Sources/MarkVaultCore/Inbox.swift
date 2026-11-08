@@ -10,14 +10,15 @@ public enum Inbox {
         let lines = ProseScanner.lines(of: entry.trimmingCharacters(in: .whitespacesAndNewlines)).map(String.init)
         let first = (asTask ? "- [ ] " : "- \(time) ") + (lines.first ?? "")
         let rest = lines.dropFirst().map { $0.isEmpty ? "" : "  " + $0 }
-        let item = ([first] + rest).joined(separator: "\n") + "\n"
-
         guard var text = existing, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return "# \(title)\n\n## \(day)\n\n" + item
+            return "# \(title)\n\n## \(day)\n\n" + ([first] + rest).joined(separator: "\n") + "\n"
         }
+        // Match the note's existing line endings so a CRLF inbox stays CRLF.
+        let nl = ProseScanner.newlineStyle(of: text)
+        let item = ([first] + rest).joined(separator: nl) + nl
         let lastHeading = ProseScanner.lines(of: text).last { $0.hasPrefix("## ") }
-        if !text.hasSuffix("\n") { text += "\n" }
-        if lastHeading.map(String.init) != "## \(day)" { text += "\n## \(day)\n\n" }
+        if !ProseScanner.endsWithNewline(text) { text += nl }
+        if lastHeading.map(String.init) != "## \(day)" { text += nl + "## \(day)" + nl + nl }
         return text + item
     }
 }

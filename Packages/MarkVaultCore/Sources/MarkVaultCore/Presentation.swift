@@ -6,16 +6,12 @@ import Foundation
 public enum Presentation {
     public static func slides(from source: String) -> [String] {
         let lines = ProseScanner.lines(of: FrontMatter(source).body).map(String.init)
-        var fence: String?
+        var fences = FenceTracker()
         var separators: [Int] = []
         var headings: [Int] = []
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let marker = ["```", "~~~"].first(where: { trimmed.hasPrefix($0) }) {
-                if fence == nil { fence = marker } else if fence == marker { fence = nil }
-                continue
-            }
-            guard fence == nil else { continue }
+            if fences.consume(line) { continue }
             if trimmed == "---", index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty {
                 separators.append(index)
             } else if line.hasPrefix("# ") || line.hasPrefix("## ") {

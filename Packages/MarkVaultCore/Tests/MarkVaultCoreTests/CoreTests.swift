@@ -28,8 +28,8 @@ import Testing
 @Test func rendererSupportsGFMTableAndTasks() {
     let result = MarkdownRenderer.render("| A | B |\n| --- | --- |\n| یک | 2 |\n\n- [ ] Write\n- [x] Read", direction: .auto)
     #expect(result.html.contains("<table>"))
-    #expect(result.html.contains("href=\"vault-task:5\" role=\"checkbox\" aria-checked=\"false\""))
-    #expect(result.html.contains("href=\"vault-task:6\" role=\"checkbox\" aria-checked=\"true\""))
+    #expect(result.html.contains("href=\"vault-task:5-\(TaskParser.lineHash("- [ ] Write"))\" role=\"checkbox\" aria-checked=\"false\""))
+    #expect(result.html.contains("href=\"vault-task:6-\(TaskParser.lineHash("- [x] Read"))\" role=\"checkbox\" aria-checked=\"true\""))
 }
 
 @Test func rejectsWritesAfterExternalEdit() async throws {
@@ -267,4 +267,58 @@ private func vaultFile(_ root: URL, _ relative: String) -> VaultFile {
     #expect(NoteCompletion.matches("pla", titles: titles) == ["Plan B", "Garden plan"])
     #expect(NoteCompletion.matches("پلن", titles: titles) == ["پلن سفر"])
     #expect(NoteCompletion.matches("", titles: titles).count == 4)
+}
+
+// MARK: Regression tests for the data-safety review
+
+@Test func retargetDoesNotCrashOnFrontMatterOnlyNotes() {
+    for source in ["---\ntags: [a]\n---\n", "---\ntags: [a]\n---", "---\r\ntags: [a]\r\n---\r\nSee [[Old]]\r\n", ""] {
+        let result = LinkRewriter.retarget(in: source) { target, _ in target == "Old" ? "New" : nil }
+        #expect(result == source.replacingOccurrences(of: "[[Old]]", with: "[[New]]"))
+    }
+}
+
+@Test func crlfNotesKeepTheirLineEndings() {
+    let url = URL(fileURLWithPath: "/v/n.md")
+    let source = "---\r\ndir: rtl\r\n---\r\n- [ ] one\r\n- [x] two\r\n"
+    let tasks = TaskParser.tasks(in: source, url: url)
+    #expect(tasks.map(\.line) == [4, 5])
+    #expect(TaskParser.toggle(source, line: 4) == "---\r\ndir: rtl\r\n---\r\n- [x] one\r\n- [x] two\r\n")
+    #expect(LinkRewriter.retarget(in: "a\r\n[[Old]]\r\nb") { _, _ in "New" } == "a\r\n[[New]]\r\nb")
+    #expect(FrontMatter.settingDirection(.ltr, in: source) == "---\r\ndir: ltr\r\n---\r\n- [ ] one\r\n- [x] two\r\n")
+    #expect(FrontMatter.settingDirection(.rtl, in: "Hi\r\n") == "---\r\ndir: rtl\r\n---\r\nHi\r\n")
+}
+
+@Test func mixedLineEndingsDoNotDuplicateFrontMatter() {
+    let source = "---\ntitle: a\n---\nBody\r\nMore\r\n"
+    #expect(FrontMatter.settingDirection(.rtl, in: source) == "---\ntitle: a\ndir: rtl\n---\nBody\r\nMore\r\n")
+    #expect(TaskParser.toggle("x\n- [ ] a\r\n", line: 2) == "x\n- [x] a\r\n")
+}
+
+@Test func crlfInboxGetsOneHeadingPerDay() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let date = Date(timeIntervalSince1970: 1_794_000_000)
+    let existing = "# Inbox\r\n\r\n## 2026-11-06\r\n\r\n- 10:00 x\r\n"
+    let result = Inbox.appending("y", asTask: false, to: existing, date: date, calendar: calendar)
+    #expect(result == existing + "- 21:20 y\r\n")
+}
+
+@Test func longFencesAreNotClosedByShorterOnes() {
+    let source = "````md\n```\n- [ ] inside example\n```\n````\n- [ ] real"
+    #expect(TaskParser.tasks(in: source, url: URL(fileURLWithPath: "/v/n.md")).map(\.text) == ["real"])
+    #expect(TagExtractor.tags(in: "````\n```\n#notatag\n````\n#tag") == ["tag"])
+}
+
+@Test func toggleRefusesWhenTheLineChanged() {
+    let source = "- [ ] buy milk\n- [ ] call Sam\n"
+    let hash = TaskParser.lineHash("- [ ] buy milk")
+    #expect(TaskParser.toggle(source, line: 1, expectedHash: hash) == "- [x] buy milk\n- [ ] call Sam\n")
+    #expect(TaskParser.toggle("- [ ] new line\n" + source, line: 1, expectedHash: hash) == nil)
+}
+
+@Test func linesHandleEveryTerminator() {
+    #expect(ProseScanner.lines(of: "") == [])
+    #expect(ProseScanner.lines(of: "a\r\nb\rc\nd").map(String.init) == ["a", "b", "c", "d"])
+    #expect(ProseScanner.join(ProseScanner.splitLines("a\r\nb\rc\n")) == "a\r\nb\rc\n")
 }

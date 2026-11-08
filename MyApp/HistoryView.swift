@@ -38,7 +38,7 @@ struct HistoryView: View {
                             HStack(spacing: 6) {
                                 Text(version.date, format: .dateTime.month(.abbreviated).day().hour().minute())
                                 Text("·")
-                                Text(version.reason)
+                                Text(version.reasonTitle)
                             }.font(.system(size: 10)).foregroundStyle(.secondary)
                             Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: 9)).foregroundStyle(.tertiary)
                         }.padding(.vertical, 4).tag(version.id)

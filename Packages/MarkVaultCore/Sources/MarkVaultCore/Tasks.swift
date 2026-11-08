@@ -11,6 +11,8 @@ public struct TaskItem: Identifiable, Sendable, Equatable {
     public let due: Date?
     public let highPriority: Bool
     public let indent: Int
+    /// Fingerprint of the source line, so a toggle can refuse to act if the line changed since it was read.
+    public let lineHash: String
 }
 
 /// Reads and toggles GitHub-style tasks (`- [ ] text`), ignoring fenced code.
@@ -37,24 +39,31 @@ public enum TaskParser {
             let high = priorityPattern.firstMatch(in: text, range: textRange) != nil
             text = priorityPattern.stringByReplacingMatches(in: text, range: textRange, withTemplate: " ")
             text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            result.append(TaskItem(url: url, line: lineNumber, text: text, done: done, due: due, highPriority: high, indent: indent))
+            result.append(TaskItem(url: url, line: lineNumber, text: text, done: done, due: due, highPriority: high,
+                                   indent: indent, lineHash: lineHash(line)))
         }
         return result
     }
 
-    /// Flips `[ ]` ↔ `[x]` on `line` (1-based). Returns nil if that line is not a task.
-    public static func toggle(_ source: String, line target: Int) -> String? {
-        var found: NSRange?
-        var foundLine: String?
+    /// Flips `[ ]` ↔ `[x]` on `line` (1-based). Returns nil if that line is not a task, or if `expectedHash`
+    /// is given and the line no longer matches it (the note changed since the task was read).
+    public static func toggle(_ source: String, line target: Int, expectedHash: String? = nil) -> String? {
+        var box: NSRange?
         forEachTaskLine(in: source) { lineNumber, line, match in
-            if lineNumber == target { found = match.range(at: 2); foundLine = line }
+            if lineNumber == target, expectedHash == nil || lineHash(line) == expectedHash { box = match.range(at: 2) }
         }
-        guard let range = found, let line = foundLine else { return nil }
-        let newline = source.contains("\r\n") ? "\r\n" : "\n"
-        var lines = ProseScanner.lines(of: source).map(String.init)
-        let current = (line as NSString).substring(with: range)
-        lines[target - 1] = (line as NSString).replacingCharacters(in: range, with: current == " " ? "x" : " ")
-        return lines.joined(separator: newline) + (source.hasSuffix("\n") ? newline : "")
+        guard let range = box else { return nil }
+        var lines = ProseScanner.splitLines(source)
+        let content = lines[target - 1].content as NSString
+        lines[target - 1].content = content.replacingCharacters(in: range, with: content.substring(with: range) == " " ? "x" : " ")
+        return ProseScanner.join(lines)
+    }
+
+    /// FNV-1a of the line's UTF-8 bytes, as 8 hex digits.
+    public static func lineHash<S: StringProtocol>(_ line: S) -> String {
+        var hash: UInt32 = 0x811C_9DC5
+        for byte in line.utf8 { hash = (hash ^ UInt32(byte)) &* 0x0100_0193 }
+        return String(format: "%08x", hash)
     }
 
     public static func parseDate(_ value: String, calendar: Calendar = .current) -> Date? {
@@ -65,16 +74,11 @@ public enum TaskParser {
 
     private static func forEachTaskLine(in source: String, _ body: (Int, String, NSTextCheckingResult) -> Void) {
         let offset = FrontMatter(source).bodyLineOffset
-        var fence: String?
+        var fences = FenceTracker()
         for (index, sub) in ProseScanner.lines(of: source).enumerated() where index >= offset {
             let line = String(sub)
-            let trimmed = line.drop { $0 == " " }
-            if line.count - trimmed.count < 4, let marker = ["```", "~~~"].first(where: { trimmed.hasPrefix($0) }) {
-                if fence == nil { fence = marker } else if fence == marker { fence = nil }
-                continue
-            }
-            guard fence == nil,
-                  let match = taskLine.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))
+            if fences.consume(line) { continue }
+            guard let match = taskLine.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))
             else { continue }
             body(index + 1, line, match)
         }

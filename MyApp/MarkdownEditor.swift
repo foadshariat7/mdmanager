@@ -57,6 +57,7 @@ struct MarkdownEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? VaultTextView else { return }
         text.noteTitles = noteTitles
+        if text.isEditable == session.isReadOnly { text.isEditable = !session.isReadOnly }
         context.coordinator.typewriter = typewriter
         if text.string != session.text {
             let selection = text.selectedRange()
