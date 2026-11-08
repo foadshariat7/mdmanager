@@ -87,6 +87,11 @@ struct LibrarySidebar: View {
                                     Button("New Note Here…") { store.promptForNote(in: folder.path) }
                                     Button("New Subfolder…") { store.newFolder(in: folder.path) }
                                     Divider()
+                                    Menu("Export Folder") {
+                                        ForEach(LibraryStore.ExportFormat.allCases) { format in
+                                            Button(format.title + "…") { store.exportFolder(folder.path, as: format) }
+                                        }
+                                    }
                                     Button("Rename…") { store.renameFolder(folder.path) }
                                     Button("Reveal in Finder") {
                                         if let root = store.activeVault?.url {

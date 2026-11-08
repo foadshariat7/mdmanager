@@ -38,8 +38,20 @@ struct MarkVaultApp: App {
                 Button("Save") { Task { await store.session?.save() } }.keyboardShortcut("s")
                 Menu("Export") {
                     Button("PDF…", action: store.exportPDF).keyboardShortcut("e", modifiers: [.command, .shift])
-                    Button("HTML…", action: store.exportHTML)
+                    Button("Web Page (HTML)…", action: store.exportHTML)
+                    Button("Word Document…") { store.export(.word) }
+                    Button("Rich Text (RTF)…") { store.export(.rtf) }
+                    Button("Image (PNG)…") { store.export(.image) }
+                    Button("Markdown…") { store.export(.markdown) }
+                    Divider()
+                    Menu("Export All Notes in Vault") {
+                        ForEach(LibraryStore.ExportFormat.allCases) { format in
+                            Button(format.title) { store.exportFolder(nil, as: format) }
+                        }
+                    }
                 }.disabled(store.session == nil || store.isExporting)
+                Button("Print…", action: store.printNote).keyboardShortcut("p", modifiers: [.command, .control])
+                    .disabled(store.session == nil)
                 Divider()
                 Button("Save Version") { Task { await store.session?.saveVersion(); store.toast = String(localized: "Version saved") } }
                     .keyboardShortcut("s", modifiers: [.command, .option])
@@ -66,6 +78,11 @@ struct MarkVaultApp: App {
                     Button("Plain Text") { store.copy(.plainText) }
                     Button("Rich Text") { store.copy(.richText) }.keyboardShortcut("c", modifiers: [.command, .shift, .control])
                     Button("HTML Source") { store.copy(.htmlSource) }
+                    Divider()
+                    Button("Slack") { store.copy(.slack) }
+                    Button("Notion") { store.copy(.notion) }
+                    Button("Jira") { store.copy(.jira) }
+                    Button("LinkedIn") { store.copy(.linkedIn) }
                 }
             }
             CommandMenu("Format") {

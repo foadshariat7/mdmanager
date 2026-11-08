@@ -105,7 +105,7 @@ struct FolderNode: Identifiable {
 }
 
 enum CopyFormat: CaseIterable, Identifiable {
-    case markdown, plainText, richText, htmlSource
+    case markdown, plainText, richText, htmlSource, slack, notion, jira, linkedIn
     var id: Self { self }
     var title: String {
         switch self {
@@ -113,6 +113,10 @@ enum CopyFormat: CaseIterable, Identifiable {
         case .plainText: String(localized: "Plain Text")
         case .richText: String(localized: "Rich Text")
         case .htmlSource: String(localized: "HTML Source")
+        case .slack: String(localized: "Slack")
+        case .notion: String(localized: "Notion")
+        case .jira: String(localized: "Jira")
+        case .linkedIn: String(localized: "LinkedIn")
         }
     }
     var icon: String {
@@ -121,6 +125,10 @@ enum CopyFormat: CaseIterable, Identifiable {
         case .plainText: "text.alignleft"
         case .richText: "textformat"
         case .htmlSource: "chevron.left.forwardslash.chevron.right"
+        case .slack: "number"
+        case .notion: "doc.richtext"
+        case .jira: "ticket"
+        case .linkedIn: "person.crop.square"
         }
     }
 }

@@ -45,6 +45,8 @@
     }
     var nodes = Array.prototype.slice.call(root.querySelectorAll(".mermaid:not([data-processed])"));
     if (!nodes.length) return Promise.resolve();
+    // Keep the source so exports that cannot hold SVG (RTF) can show it instead.
+    nodes.forEach(function (node) { node.setAttribute("data-source", node.textContent); });
     return window.mermaid.run({ nodes: nodes, suppressErrors: true }).catch(function () {});
   }
 

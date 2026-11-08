@@ -63,8 +63,13 @@ struct DocumentWorkspace: View {
                         Button { store.copy(format) } label: { Label(format.title, systemImage: format.icon) }
                     }
                     Divider()
-                    Button("Export PDF…") { store.exportPDF() }.disabled(store.isExporting)
-                    Button("Export HTML…") { store.exportHTML() }
+                    Menu("Export") {
+                        ForEach(LibraryStore.ExportFormat.allCases) { format in
+                            Button(format.title + "…") { store.export(format) }
+                        }
+                    }.disabled(store.isExporting)
+                    Button("Print…") { store.printNote() }
+                    ShareLink(item: session.id) { Label("Share…", systemImage: "square.and.arrow.up") }
                 } label: { Image(systemName: "square.on.square") }.accessibilityLabel(Text("Copy as"))
                     .menuStyle(.borderlessButton).fixedSize().help("Copy as")
                 Button { PresentationController.present(session: session, theme: store.theme) } label: {

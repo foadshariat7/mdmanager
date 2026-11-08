@@ -99,7 +99,7 @@ struct ShortcutGuide: View {
         ("Quick Open", "⌘P"), ("Command palette", "⌘⇧P"),
         ("Bold", "⌘B"), ("Italic", "⌘I"), ("Inline code", "⌘⇧C"), ("Insert link", "⌘K"), ("Link to note", "⌘⇧K"), ("Insert block", "/"), ("Nest list item", "⇥ / ⇧⇥"),
         ("Find in editor", "⌘F"), ("Find & replace in vault", "⌥⌘F"), ("Cycle direction", "⌘⇧D"),
-        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
+        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Print", "⌃⌘P"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

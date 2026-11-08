@@ -6,6 +6,11 @@ public struct RenderedDocument: Sendable {
     public let bodyHTML: String
     public let plainText: String
     public let headings: [Heading]
+
+    /// Body HTML without the preview's copy buttons, for copying and exporting.
+    public var cleanBodyHTML: String {
+        bodyHTML.replacingOccurrences(of: "<a class=\"copy-link[^\"]*\"[^>]*>[^<]*</a>", with: "", options: .regularExpression)
+    }
 }
 
 public enum PreviewTheme: String, CaseIterable, Sendable {
@@ -90,6 +95,7 @@ public enum MarkdownRenderer {
         let extensions = MarkdownExtensions(matter.body)
         let document = Document(parsing: WikiLinks.rewriteForRendering(extensions.text))
         var usesCode = false, usesMath = !extensions.math.isEmpty, usesDiagrams = false
+        var codeIndex = 0, tableIndex = 0
         var headings: [Heading] = []
         let dir = direction.rawValue
         let lineOffset = matter.bodyLineOffset
@@ -106,7 +112,8 @@ public enum MarkdownRenderer {
                 let id = "heading-\(headings.count)"
                 headings.append(Heading(id: id, title: extensions.plain(heading.plainText), level: heading.level,
                                         line: (heading.range?.lowerBound.line ?? 1) + lineOffset))
-                return "<h\(heading.level) id=\"\(id)\" dir=\"\(dir)\"\(line(heading))>\(children(heading))</h\(heading.level)>"
+                let copy = "<a class=\"copy-link heading-copy\" href=\"vault-copy:section-\(headings.count - 1)\" title=\"Copy this section\" aria-label=\"Copy this section\">⧉</a>"
+                return "<h\(heading.level) id=\"\(id)\" dir=\"\(dir)\"\(line(heading))>\(children(heading))\(copy)</h\(heading.level)>"
             case let text as Markdown.Text:
                 var ancestor = text.parent
                 while let current = ancestor, !(current is Markdown.Link) { ancestor = current.parent }
@@ -119,6 +126,8 @@ public enum MarkdownRenderer {
             case let code as InlineCode: return "<code dir=\"ltr\">\(escape(code.code))</code>"
             case let code as CodeBlock:
                 let content = code.code.hasSuffix("\n") ? String(code.code.dropLast()) : code.code
+                let index = codeIndex
+                codeIndex += 1
                 let language = (code.language ?? "").split(separator: " ").first.map(String.init)?
                     .filter { $0.isLetter || $0.isNumber || "_+-#".contains($0) }.lowercased() ?? ""
                 if language == "mermaid" {
@@ -131,7 +140,7 @@ public enum MarkdownRenderer {
                 }
                 usesCode = true
                 let languageClass = language.isEmpty ? "" : " class=\"language-\(language)\""
-                return "<div class=\"code-label\" dir=\"ltr\"\(line(code))>\(escape(language.isEmpty ? "code" : language))</div><pre dir=\"ltr\"><code\(languageClass)>\(escape(content))</code></pre>"
+                return "<div class=\"code-label\" dir=\"ltr\"\(line(code))>\(escape(language.isEmpty ? "code" : language))<a class=\"copy-link\" href=\"vault-copy:code-\(index)\" title=\"Copy code\" aria-label=\"Copy code\">⧉ Copy</a></div><pre dir=\"ltr\"><code\(languageClass)>\(escape(content))</code></pre>"
             case is BlockQuote:
                 let inner = children(node)
                 if let (callout, rest) = extensions.callout(in: inner) {
@@ -151,7 +160,10 @@ public enum MarkdownRenderer {
                     return "<a class=\"task-box\(checked ? " checked" : "")\" href=\"vault-task:\(sourceLine)-\(hash)\" role=\"checkbox\" aria-checked=\"\(checked)\" title=\"\(checked ? "Mark as not done" : "Mark as done")\"></a>"
                 } ?? ""
                 return "<li\(item.checkbox == nil ? "" : " class=\"task\(item.checkbox == .checked ? " done" : "")\"") dir=\"\(dir)\"\(line(item))>\(check)\(children(node))</li>"
-            case is Table: return "<div class=\"table-scroll\"\(line(node))><table>\(children(node))</table></div>"
+            case is Table:
+                let index = tableIndex
+                tableIndex += 1
+                return "<div class=\"table-scroll\"\(line(node))><a class=\"copy-link table-copy\" href=\"vault-copy:table-\(index)\" title=\"Copy table\" aria-label=\"Copy table\">⧉</a><table>\(children(node))</table></div>"
             case is Table.Head: return "<thead><tr>\(children(node))</tr></thead>"
             case is Table.Body: return "<tbody>\(children(node))</tbody>"
             case is Table.Row: return "<tr>\(children(node))</tr>"
@@ -286,6 +298,9 @@ public enum MarkdownRenderer {
         .callout-tip{--c:#16a34a}.callout-important{--c:#9333ea}.callout-warning{--c:#d97706}.callout-danger{--c:#dc2626}.callout-example{--c:#7c3aed}.callout-quote{--c:var(--muted)}
         .math-display{display:block;text-align:center;margin:1.2em 0;overflow-x:auto;unicode-bidi:isolate}.math-inline{unicode-bidi:isolate}.math:not(.rendered){font-family:ui-monospace,Menlo,monospace;font-size:.9em;color:var(--muted)}
         .mermaid{display:block;text-align:center;margin:24px 0;unicode-bidi:isolate}.mermaid:not([data-processed]){white-space:pre;text-align:left;font:12px ui-monospace,monospace;background:var(--code);padding:16px;border-radius:8px}
+        .copy-link{text-decoration:none;color:var(--muted);font:11px -apple-system,sans-serif;opacity:0;transition:opacity .15s}.code-label .copy-link{float:right;opacity:.75}.code-label .copy-link:hover,.copy-link:focus{opacity:1;color:var(--accent)}
+        h1:hover .heading-copy,h2:hover .heading-copy,h3:hover .heading-copy,h4:hover .heading-copy{opacity:.7}.heading-copy{margin-inline-start:.4em;font-size:.5em;vertical-align:middle}
+        .table-scroll{position:relative}.table-copy{position:absolute;inset-inline-end:6px;top:4px}.table-scroll:hover .table-copy{opacity:.8}@media print{.copy-link{display:none}}
         .footnotes{font-size:.88em;color:var(--muted);margin-top:48px}.footnotes ol{padding-inline-start:22px}.footnote-ref a{text-decoration:none;font-size:.8em}.footnote-back{text-decoration:none}
         @media(max-width:500px){body{padding:28px 24px}}@media print{body{padding:0;background:white;color:black}pre,blockquote,tr,.callout,.mermaid{break-inside:avoid}}
         @media(prefers-contrast:more){:root{--muted:var(--fg);--line:var(--fg)}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}

@@ -539,3 +539,108 @@ private func apply(_ edit: TextEdit, to text: String) -> String {
 extension Result {
     var isFailure: Bool { if case .failure = self { return true } else { return false } }
 }
+
+// MARK: Copy formats and block copy
+
+@Test func convertsToSlackJiraAndLinkedIn() {
+    let source = "# Title\n\nSome **bold**, *it*, ~~old~~, `code` and [site](https://a.com).\n\n- one\n    - nested\n- [x] done\n\n```swift\nlet x = 1\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |"
+    let slack = FormatConverter.convert(source, to: .slack)
+    #expect(slack.contains("*Title*"))
+    #expect(slack.contains("Some *bold*, _it_, ~old~, `code` and <https://a.com|site>."))
+    #expect(slack.contains("• one\n    • nested\n• ☑ done"))
+    #expect(slack.contains("```\nlet x = 1\n```"))
+    let jira = FormatConverter.convert(source, to: .jira)
+    #expect(jira.contains("h1. Title"))
+    #expect(jira.contains("Some *bold*, _it_, -old-, {{code}} and [site|https://a.com]."))
+    #expect(jira.contains("* one\n** nested"))
+    #expect(jira.contains("{code:swift}\nlet x = 1\n{code}"))
+    #expect(jira.contains("||A||B||\n|1|2|"))
+    let linkedIn = FormatConverter.convert(source, to: .linkedIn)
+    #expect(linkedIn.contains("𝗧𝗶𝘁𝗹𝗲"))
+    #expect(linkedIn.contains("Some 𝗯𝗼𝗹𝗱, 𝘪𝘵,"))
+    #expect(linkedIn.contains("site (https://a.com)"))
+    #expect(UnicodeStyle.bold("سلام 12") == "سلام 𝟭𝟮")
+}
+
+@Test func extractsSingleBlocksForCopy() {
+    let source = "---\ndir: rtl\n---\n# One\n\nText\n\n```js\na()\n```\n\n## Sub\n\n| A |\n|---|\n| 1 |\n\n# Two\n\nEnd"
+    #expect(BlockExtractor.source(of: .code, index: 0, in: source) == "a()")
+    #expect(BlockExtractor.source(of: .table, index: 0, in: source) == "| A |\n|---|\n| 1 |")
+    #expect(BlockExtractor.source(of: .section, index: 0, in: source)?.hasPrefix("# One\n\nText") == true)
+    #expect(BlockExtractor.source(of: .section, index: 0, in: source)?.contains("# Two") == false)
+    #expect(BlockExtractor.source(of: .section, index: 1, in: source)?.hasPrefix("## Sub") == true)
+    #expect(BlockExtractor.source(of: .section, index: 2, in: source) == "# Two\n\nEnd")
+    #expect(BlockExtractor.source(of: .code, index: 5, in: source) == nil)
+    let html = MarkdownRenderer.render(source).bodyHTML
+    #expect(html.contains("href=\"vault-copy:code-0\""))
+    #expect(html.contains("href=\"vault-copy:table-0\""))
+    #expect(html.contains("href=\"vault-copy:section-2\""))
+}
+
+// MARK: Word export
+
+@Test func writesAValidWordDocument() throws {
+    let source = "# عنوان سند\n\nEnglish with **bold**, *italic*, `code`, and [a link](https://example.com).\n\nمتن فارسی با **تاکید**.\n\n1. first\n2. second\n    - nested\n\nBreak\n\n3. again\n\n- [x] done task\n\n> quoted\n\n```swift\nlet x = 1 < 2\n```\n\n| A | ب |\n|---|---|\n| 1 | ۲ |\n\n![pic](assets/p.png)"
+    // 1×1 PNG.
+    let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+    let data = DocxWriter.document(from: source, direction: .auto) { $0 == "assets/p.png" ? png : nil }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("test.docx")
+    try data.write(to: file)
+
+    // The archive is valid and every XML part parses.
+    let unzip = Process()
+    unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+    unzip.arguments = ["-q", "-o", file.path, "-d", directory.appendingPathComponent("x").path]
+    try unzip.run(); unzip.waitUntilExit()
+    #expect(unzip.terminationStatus == 0)
+    for part in ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels"] {
+        let url = directory.appendingPathComponent("x/" + part)
+        #expect(throws: Never.self) { _ = try XMLDocument(contentsOf: url, options: []) }
+    }
+    #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("x/word/media/image1.png").path))
+    let xml = try String(contentsOf: directory.appendingPathComponent("x/word/document.xml"), encoding: .utf8)
+    #expect(xml.contains("<w:pStyle w:val=\"Heading1\"/><w:bidi/>"))    // RTL heading
+    #expect(xml.contains("let x = 1 &lt; 2"))
+    #expect(xml.contains("<w:numId w:val=\"3\"/>"))                     // third list restarts numbering
+    #expect(xml.contains("☑ "))
+
+    // macOS can read it back as text, in order.
+    let textutil = Process()
+    textutil.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+    textutil.arguments = ["-convert", "txt", "-stdout", file.path]
+    let pipe = Pipe()
+    textutil.standardOutput = pipe
+    try textutil.run(); textutil.waitUntilExit()
+    let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    #expect(text.contains("عنوان سند"))
+    #expect(text.contains("English with bold, italic, code, and a link."))
+    #expect(text.contains("متن فارسی با تاکید."))
+}
+
+@Test func wordExportHandlesMathFootnotesAndCallouts() throws {
+    let data = DocxWriter.document(from: "> [!TIP] Remember\n> this\n\nEnergy $E=mc^2$ here.[^n]\n\n[^n]: The note.", direction: .ltr)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("t.docx")
+    try data.write(to: file)
+    let textutil = Process()
+    textutil.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+    textutil.arguments = ["-convert", "txt", "-stdout", file.path]
+    let pipe = Pipe()
+    textutil.standardOutput = pipe
+    try textutil.run(); textutil.waitUntilExit()
+    let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    #expect(text.contains("Remember"))
+    #expect(!text.contains("[!TIP]"))
+    #expect(text.contains("Energy E=mc^2 here.1"))
+    #expect(text.contains("1. The note."))
+    #expect(!text.contains("[^n]"))
+}
+
+@Test func crc32MatchesKnownValue() {
+    #expect(CRC32.checksum(Data("123456789".utf8)) == 0xCBF4_3926)
+}
