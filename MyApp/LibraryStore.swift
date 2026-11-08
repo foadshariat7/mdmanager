@@ -435,6 +435,9 @@ final class LibraryStore {
         let removed = Array((indexedPaths ?? []).subtracting(present))
         indexedPaths = (indexedPaths ?? []).subtracting(removed).union(changed.map(\.0.url.path))
         let rows = changed.map { (path: $0.0.url.path, title: $0.0.title, modified: $0.0.modified, size: $0.0.size, text: $0.1) }
+        // Spotlight mirrors the same changes (tags come from the in-memory index).
+        SpotlightIndexer.index(changed.map { (file: $0.0, text: $0.1, tags: tagsByFile[$0.0.url] ?? []) })
+        SpotlightIndexer.remove(removed)
         Task {
             do {
                 try await searchIndex.upsert(rows)
@@ -869,6 +872,31 @@ final class LibraryStore {
         } catch { report(error) }
     }
 
+    /// Creates a note in the current folder and opens it (used by Shortcuts).
+    func createNote(named name: String, text: String) async -> Bool {
+        guard let root = activeVault?.url, let folder = currentFolderURL else { return false }
+        do {
+            let body = text.isEmpty ? "# \(name)\n\n" : text
+            let url = try await fileService.create(name, text: body, in: folder, root: root)
+            await refresh()
+            await open(url)
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    /// Opens a note given its file path, if it is inside an open vault (Spotlight, Handoff).
+    func openPath(_ path: String) {
+        guard vaults.contains(where: { path.hasPrefix($0.url.path + "/") }), FileManager.default.fileExists(atPath: path) else { return }
+        let url = URL(fileURLWithPath: path)
+        Task {
+            if let vault = vaults.first(where: { path.hasPrefix($0.url.path + "/") }), vault != activeVault { await activate(vault) }
+            await open(url)
+        }
+    }
+
     // MARK: Smart drop
 
     /// Turns dropped items into notes in the folder being viewed: Markdown/text files are copied in,
@@ -1132,6 +1160,7 @@ final class LibraryStore {
         let item = record(url)
         item.color = label?.rawValue ?? ""
         labels[url.path] = label
+        FinderTags.apply(label, to: url)
         do { try container?.mainContext.save() } catch { report(error) }
     }
 
@@ -1161,13 +1190,13 @@ final class LibraryStore {
         do { try container?.mainContext.save() } catch { report(error) }
     }
 
-    func promptForNote(template: String = "# {{title}}\n\n", in folderPath: String? = nil) {
+    func promptForNote(template: String = "# {{title}}\n\n", in folderPath: String? = nil, suggestedName: String? = nil) {
         guard let root = activeVault?.url else { return }
         let directory = folderPath.map { root.appendingPathComponent($0, isDirectory: true) } ?? currentFolderURL ?? root
         let place = directory == root ? (activeVault?.name ?? "") : directory.lastPathComponent
         guard let name = askForName(title: String(localized: "A new thought"),
                                     message: String(localized: "Give your note a name. It will be saved in “\(place)”."),
-                                    initial: String(localized: "Untitled"),
+                                    initial: suggestedName ?? String(localized: "Untitled"),
                                     confirm: String(localized: "Create Note")) else { return }
         let content = TemplateEngine.expand(template, title: name, clipboard: NSPasteboard.general.string(forType: .string) ?? "")
         Task {

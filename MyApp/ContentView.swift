@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreSpotlight
 
 struct ContentView: View {
     @Bindable var store: LibraryStore
@@ -92,6 +93,12 @@ struct ContentView: View {
             if let session = store.session { HistoryView(session: session) }
         }
         .environment(\.layoutDirection, Self.layoutDirection)
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { store.openPath(path) }
+        }
+        .onContinueUserActivity("com.markvault.note") { activity in
+            if let path = activity.userInfo?["path"] as? String { store.openPath(path) }
+        }
         .task { await store.start() }
         .onChange(of: store.isDistractionFree) { _, hidden in
             withAnimation(.easeInOut(duration: 0.2)) { visibility = hidden ? .detailOnly : .all }

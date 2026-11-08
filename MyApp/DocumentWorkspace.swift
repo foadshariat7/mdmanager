@@ -139,6 +139,13 @@ struct DocumentWorkspace: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onChange(of: session.mode) { _, _ in store.persistWorkspace() }
+        // Handoff and system search: the note being read or edited.
+        .userActivity("com.markvault.note", isActive: !secondary) { activity in
+            activity.title = session.title
+            activity.userInfo = ["path": session.id.path]
+            activity.isEligibleForHandoff = true
+            activity.isEligibleForSearch = false
+        }
         .overlay(alignment: .topTrailing) {
             if store.isDistractionFree {
                 HStack(spacing: 10) {

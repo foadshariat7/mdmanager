@@ -10,7 +10,11 @@ struct MarkVaultApp: App {
     var body: some Scene {
         Window("MarkVault", id: "workspace") {
             ContentView(store: store)
-                .onAppear { delegate.store = store }
+                .onAppear {
+                    delegate.store = store
+                    IntentBridge.store = store
+                    delegate.services.store = store
+                }
         }
         .defaultSize(width: 1360, height: 850)
         .windowToolbarStyle(.unifiedCompact)
@@ -253,7 +257,11 @@ final class MarkVaultDelegate: NSObject, NSApplicationDelegate {
     private var hotKey: GlobalHotKey?
     var hotKeyRegistered: Bool { hotKey?.isRegistered ?? false }
 
+    let services = ServicesProvider()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
         hotKey = GlobalHotKey()
         GlobalHotKey.action = { [weak self] in
             guard let store = self?.store else { return }
