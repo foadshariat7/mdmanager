@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
@@ -154,9 +155,12 @@ struct MarkdownPreview: NSViewRepresentable {
             se.scrollTop=Math.max(0,y-28)})(\(line));
             """
         }
+        /// Runs a preview script. Its result is discarded (`void 0` keeps async calls such as `mvRender()` from
+        /// returning a Promise, which WebKit cannot bridge). Failures only affect the preview, never saving, so they
+        /// are logged instead of being shown as save errors.
         private func run(_ script: String, in web: WKWebView) {
-            web.evaluateJavaScript(script) { [weak self] _, error in
-                if let error { self?.session.errorMessage = error.localizedDescription }
+            web.evaluateJavaScript(script + "\n;void 0;") { _, error in
+                if let error { Log.preview.error("Preview script failed: \(error.localizedDescription, privacy: .public)") }
             }
         }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
