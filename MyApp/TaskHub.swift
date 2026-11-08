@@ -137,7 +137,9 @@ private struct TaskRow: View {
             }
             .buttonStyle(.plain)
             .help(task.done ? "Mark as not done" : "Mark as done")
-            .accessibilityLabel(task.done ? "Completed task" : "Open task")
+            .accessibilityLabel(Text(task.text.isEmpty ? String(localized: "Untitled task") : task.text))
+            .accessibilityValue(task.done ? Text("Completed task") : Text("Open task"))
+            .accessibilityHint(task.done ? Text("Mark as not done") : Text("Mark as done"))
 
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4) {

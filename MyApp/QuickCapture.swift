@@ -43,7 +43,12 @@ struct QuickCaptureView: View {
         }
         .padding(16)
         .frame(width: 400)
-        .onAppear { focused = true }
+        .defaultFocus($focused, true)
+        .task {
+            // The window becomes key a moment after the view appears; focusing earlier is ignored.
+            try? await Task.sleep(for: .milliseconds(80))
+            focused = true
+        }
     }
 
     private var destination: String {
@@ -77,15 +82,19 @@ enum QuickCapturePanel {
 
     static func toggle(store: LibraryStore) {
         if let panel, panel.isVisible { panel.orderOut(nil); return }
-        let panel = panel ?? makePanel(store: store)
+        let panel = panel ?? makePanel()
         self.panel = panel
+        // A fresh view each time, so the text field is empty and focused on every open.
+        panel.contentView = NSHostingView(rootView: QuickCaptureView(store: store) { panel.orderOut(nil) })
+        // Typing only reaches the panel reliably when MarkVault is the active app.
+        NSApp.activate()
         panel.center()
         panel.makeKeyAndOrderFront(nil)
     }
 
-    private static func makePanel(store: LibraryStore) -> NSPanel {
+    private static func makePanel() -> NSPanel {
         let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 190),
-                                 styleMask: [.titled, .closable, .nonactivatingPanel, .fullSizeContentView],
+                                 styleMask: [.titled, .closable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -94,7 +103,8 @@ enum QuickCapturePanel {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: QuickCaptureView(store: store) { panel.orderOut(nil) })
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.title = String(localized: "Quick capture")
         return panel
     }
 

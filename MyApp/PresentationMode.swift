@@ -67,10 +67,10 @@ private struct PresentationView: View {
             SlideWebView(html: slides[index], assets: assets)
                 .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { move(1) })
             HStack(spacing: 14) {
-                Button { move(rightToLeft ? 1 : -1) } label: { Image(systemName: "chevron.left") }
+                Button { move(rightToLeft ? 1 : -1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel(rightToLeft ? Text("Next slide") : Text("Previous slide"))
                     .disabled(rightToLeft ? index == slides.count - 1 : index == 0)
                 Text("\(index + 1) / \(slides.count)").monospacedDigit()
-                Button { move(rightToLeft ? -1 : 1) } label: { Image(systemName: "chevron.right") }
+                Button { move(rightToLeft ? -1 : 1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel(rightToLeft ? Text("Previous slide") : Text("Next slide"))
                     .disabled(rightToLeft ? index == 0 : index == slides.count - 1)
                 Divider().frame(height: 14)
                 Button("Exit", action: close).keyboardShortcut(.cancelAction)

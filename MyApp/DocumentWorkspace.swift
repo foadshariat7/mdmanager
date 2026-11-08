@@ -52,11 +52,12 @@ struct DocumentWorkspace: View {
                     Divider()
                     Toggle("Line Numbers", isOn: $lineNumbers)
                     Toggle("Soft Wrap", isOn: $softWrap)
-                } label: { Image(systemName: "textformat.size") }
+                } label: { Image(systemName: "textformat.size") }.accessibilityLabel(Text("Appearance"))
                     .menuStyle(.borderlessButton).fixedSize().help("Appearance")
                 Button { store.toggleFavorite(session.id) } label: {
                     Image(systemName: store.favorites.contains(session.id.path) ? "star.fill" : "star")
-                }.buttonStyle(.plain).help("Favorite note")
+                }.buttonStyle(.plain).help("Favorite note").accessibilityLabel(Text("Favorite note"))
+                .accessibilityAddTraits(store.favorites.contains(session.id.path) ? .isSelected : [])
                 Menu {
                     ForEach(CopyFormat.allCases) { format in
                         Button { store.copy(format) } label: { Label(format.title, systemImage: format.icon) }
@@ -64,14 +65,14 @@ struct DocumentWorkspace: View {
                     Divider()
                     Button("Export PDF…") { store.exportPDF() }.disabled(store.isExporting)
                     Button("Export HTML…") { store.exportHTML() }
-                } label: { Image(systemName: "square.on.square") }
+                } label: { Image(systemName: "square.on.square") }.accessibilityLabel(Text("Copy as"))
                     .menuStyle(.borderlessButton).fixedSize().help("Copy as")
                 Button { PresentationController.present(session: session, theme: store.theme) } label: {
                     Image(systemName: "play.rectangle")
-                }.buttonStyle(.plain).help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
-                Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                }.buttonStyle(.plain).accessibilityLabel(Text("Start presentation")).help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
+                Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }.accessibilityLabel(Text("Version history"))
                     .buttonStyle(.plain).help("Version history (⌥⌘Y)")
-                Button { store.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
+                Button { store.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }.accessibilityLabel(Text("Toggle outline"))
                     .buttonStyle(.plain).help("Toggle outline")
             }
             .foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 15)
@@ -145,7 +146,7 @@ private struct WorkspaceTabs: View {
                         }.buttonStyle(.plain)
                         Button { Task { await store.close(session) } } label: {
                             Image(systemName: "xmark").font(.system(size: 8)).foregroundStyle(.tertiary)
-                        }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab")
+                        }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab").accessibilityLabel(Text("Close tab"))
                     }
                     .font(.system(size: 10, weight: store.selectedURL == session.id ? .medium : .regular))
                     .frame(maxWidth: 230)

@@ -39,7 +39,7 @@ struct ContentView: View {
             ToolbarItem(placement: .navigation) {
                 Button {
                     visibility = visibility == .all ? .detailOnly : .all
-                } label: { Image(systemName: "sidebar.left") }
+                } label: { Image(systemName: "sidebar.left") }.accessibilityLabel(Text("Toggle library sidebar"))
                     .help("Toggle library sidebar")
             }
             ToolbarItem(placement: .principal) {
@@ -58,7 +58,7 @@ struct ContentView: View {
                     if store.canUndoTrash {
                         Button("Undo", action: store.restoreTrash).fontWeight(.semibold)
                     }
-                    Button { store.toast = nil } label: { Image(systemName: "xmark").font(.caption) }
+                    Button { store.toast = nil } label: { Image(systemName: "xmark").font(.caption) }.accessibilityLabel(Text("Dismiss"))
                         .buttonStyle(.plain)
                 }
                 .font(.callout).padding(.horizontal, 20).padding(.vertical, 13)

@@ -141,10 +141,10 @@ struct LibrarySidebar: View {
                     Text("Local files. Yours, always.").foregroundStyle(.secondary)
                 }.font(.system(size: 10))
                 HStack {
-                    Button { store.showPalette = true } label: { Image(systemName: "command") }
+                    Button { store.showPalette = true } label: { Image(systemName: "command") }.accessibilityLabel(Text("Command palette"))
                         .help("Command palette (⌘⇧P)")
                     Spacer()
-                    Button { store.showShortcuts = true } label: { Image(systemName: "questionmark.circle") }
+                    Button { store.showShortcuts = true } label: { Image(systemName: "questionmark.circle") }.accessibilityLabel(Text("Keyboard shortcuts"))
                         .help("Keyboard shortcuts")
                 }.buttonStyle(.plain).foregroundStyle(.secondary)
             }

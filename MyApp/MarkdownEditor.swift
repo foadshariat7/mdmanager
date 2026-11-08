@@ -191,16 +191,16 @@ struct MarkdownEditor: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
-            guard !highlighting, let textView else { return }
+            // While the suggestion list previews a candidate, the text is provisional: don't save it.
+            guard !highlighting, let textView, !textView.isPreviewingCompletion else { return }
             lineStarts = nil
             session.edit(textView.string)
             highlight()
             textView.enclosingScrollView?.verticalRulerView?.needsDisplay = true
-            // Typing "[[" opens note suggestions (Esc or ⌥Esc also opens them inside a link).
-            let caret = textView.selectedRange().location
-            if caret >= 2, (textView.string as NSString).substring(with: NSRange(location: caret - 2, length: 2)) == "[[",
-               !textView.noteTitles.isEmpty {
-                DispatchQueue.main.async { textView.complete(nil) }
+            // Inside an unfinished "[[…", (re)open note suggestions on every keystroke so the list narrows
+            // as you type. AppKit closes the list on each typed character, so it is reopened here.
+            if textView.shouldSuggestLinks {
+                DispatchQueue.main.async { if textView.shouldSuggestLinks { textView.complete(nil) } }
             }
         }
 
@@ -318,6 +318,21 @@ final class VaultTextView: NSTextView {
 
     override var rangeForUserCompletion: NSRange { linkCompletionRange ?? super.rangeForUserCompletion }
 
+    /// True while AppKit shows a candidate in the text before the user accepts it.
+    private(set) var isPreviewingCompletion = false
+
+    private var dismissedSuggestionsAt: (location: Int, length: Int)?
+
+    /// The caret is in an unfinished `[[…` and some note matches what was typed.
+    var shouldSuggestLinks: Bool {
+        guard !isPreviewingCompletion, !noteTitles.isEmpty, let range = linkCompletionRange else { return false }
+        if let dismissed = dismissedSuggestionsAt {
+            if dismissed == (selectedRange().location, (string as NSString).length) { return false }
+            dismissedSuggestionsAt = nil
+        }
+        return !NoteCompletion.matches((string as NSString).substring(with: range), titles: noteTitles, limit: 1).isEmpty
+    }
+
     override func completions(forPartialWordRange charRange: NSRange,
                               indexOfSelectedItem index: UnsafeMutablePointer<Int>) -> [String]? {
         guard let range = linkCompletionRange else {
@@ -331,7 +346,12 @@ final class VaultTextView: NSTextView {
     override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange, movement: Int, isFinal flag: Bool) {
         let inLink = charRange.location >= 2 &&
             (string as NSString).substring(with: NSRange(location: charRange.location - 2, length: 2)) == "[["
+        isPreviewingCompletion = !flag
         super.insertCompletion(word, forPartialWordRange: charRange, movement: movement, isFinal: flag)
+        // Esc closes the list; keep it closed until the text changes again.
+        if flag, movement == NSTextMovement.cancel.rawValue {
+            dismissedSuggestionsAt = (selectedRange().location, (string as NSString).length)
+        }
         // Accepting with Return or Tab closes the link; Esc and typing on leave the text as is.
         guard inLink, flag, movement == NSTextMovement.return.rawValue || movement == NSTextMovement.tab.rawValue else { return }
         let caret = selectedRange().location

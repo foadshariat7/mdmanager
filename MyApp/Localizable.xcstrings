@@ -1390,6 +1390,28 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح البحث"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پاک کردن جستجو"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי החיפוש"
+          }
+        }
+      }
+    },
     "Close Note": {
       "localizations": {
         "ar": {
@@ -2024,6 +2046,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "כיוון"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إغلاق"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بستن"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סגירה"
           }
         }
       }
@@ -3964,6 +4008,28 @@
         }
       }
     },
+    "Next slide": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشريحة التالية"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسلاید بعدی"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השקופית הבאה"
+          }
+        }
+      }
+    },
     "No date": {
       "localizations": {
         "ar": {
@@ -4840,6 +4906,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ערכת נושא לתצוגה מקדימה"
+          }
+        }
+      }
+    },
+    "Previous slide": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشريحة السابقة"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسلاید قبلی"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השקופית הקודמת"
           }
         }
       }

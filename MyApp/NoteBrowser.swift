@@ -17,7 +17,7 @@ struct NoteBrowser: View {
                         .font(.system(size: 10)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil").font(.system(size: 16)) }
+                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil").font(.system(size: 16)) }.accessibilityLabel(Text("New Note"))
                     .buttonStyle(.plain).foregroundStyle(VaultStyle.accent).help("New note (⌘N)")
             }.padding(.horizontal, 20).padding(.top, 27).padding(.bottom, 20)
 
@@ -27,7 +27,7 @@ struct NoteBrowser: View {
                     .textFieldStyle(.plain).font(.system(size: 12))
                 if store.isSearching { ProgressView().controlSize(.mini) }
                 if !store.query.isEmpty {
-                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.accessibilityLabel(Text("Clear search"))
                         .buttonStyle(.plain)
                 }
             }
@@ -46,7 +46,7 @@ struct NoteBrowser: View {
                     }.font(.system(size: 9, weight: .medium)).tracking(0.8)
                 }.menuStyle(.borderlessButton).fixedSize()
                 Spacer()
-                Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2") }
+                Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2") }.accessibilityLabel(Text("Toggle list and grid"))
                     .buttonStyle(.plain).help("Toggle list and grid")
             }.foregroundStyle(.secondary).padding(.horizontal, 22).padding(.vertical, 15)
             Divider().opacity(0.5)
