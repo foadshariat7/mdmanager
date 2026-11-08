@@ -75,7 +75,9 @@ public enum Bidi {
 
     // MARK: Digits
 
+    /// Digit shapes for numbers in right-to-left text.
     public enum Digits: String, CaseIterable, Sendable {
+        /// ASCII `0–9`, Persian `۰–۹`, or Arabic-Indic `٠–٩`.
         case western, persian, arabic
     }
 

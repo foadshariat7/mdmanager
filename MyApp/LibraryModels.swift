@@ -253,6 +253,7 @@ extension HistoryVersion {
         case "Before link update": String(localized: "Before link update")
         case "Before using disk version": String(localized: "Before using disk version")
         case "Replaced disk version": String(localized: "Replaced disk version")
+        case "Before merging": String(localized: "Before merging")
         default: reason
         }
     }

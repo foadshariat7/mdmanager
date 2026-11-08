@@ -3,23 +3,31 @@ import Foundation
 /// Force-directed layout for the knowledge graph: linked notes attract, all notes repel, and a weak pull
 /// keeps the graph centred. Deterministic for a given input, so the graph does not jump between openings.
 public struct ForceLayout: Sendable {
+    /// A position in layout space, centered on the origin.
     public struct Point: Sendable, Equatable {
+        /// Horizontal coordinate in layout units.
         public var x: Double
+        /// Vertical coordinate in layout units.
         public var y: Double
+        /// Creates a point at (`x`, `y`).
         public init(x: Double, y: Double) { self.x = x; self.y = y }
     }
 
+    /// Current node positions, indexed like the nodes passed to `init`.
     public private(set) var positions: [Point]
     private var velocities: [Point]
     private let edges: [(Int, Int)]
     private let count: Int
     /// Ideal distance between linked notes.
     public var linkDistance = 70.0
+    /// Strength of the push between every pair of notes.
     public var repulsion = 2_400.0
+    /// Pull toward the origin that keeps unlinked notes from drifting away.
     public var gravity = 0.012
     /// Cools from 1 to 0 as the layout settles.
     public private(set) var alpha = 1.0
 
+    /// Places `nodeCount` nodes on a sunflower spiral jittered by `seed`; drops self-loops and out-of-range edges.
     public init(nodeCount: Int, edges: [(Int, Int)], seed: UInt64 = 0x5EED) {
         count = nodeCount
         self.edges = edges.filter { $0.0 != $0.1 && $0.0 < nodeCount && $0.1 < nodeCount }
@@ -35,6 +43,7 @@ public struct ForceLayout: Sendable {
         velocities = Array(repeating: Point(x: 0, y: 0), count: nodeCount)
     }
 
+    /// Whether the layout has cooled (`alpha` below 0.01), after which `step()` does nothing.
     public var isSettled: Bool { alpha < 0.01 }
 
     /// One simulation tick. Repulsion is exact up to 600 nodes and sampled beyond that to stay fast.
@@ -74,6 +83,7 @@ public struct ForceLayout: Sendable {
         alpha *= 0.985
     }
 
+    /// Runs `steps` simulation ticks; ticks after the layout settles do nothing.
     public mutating func run(steps: Int) { for _ in 0..<steps { step() } }
 
     /// Pins a node where the user dragged it and reheats the layout a little.
@@ -87,8 +97,11 @@ public struct ForceLayout: Sendable {
 
 /// Places where a note's title appears as plain text in other notes, without a link.
 public enum MentionFinder {
+    /// An unlinked mention of a note title.
     public struct Mention: Sendable, Equatable {
+        /// 1-based line number of the mention.
         public let line: Int
+        /// The whole line, trimmed, for display.
         public let context: String
         /// UTF-16 range of the mention within the whole text.
         public let range: NSRange
@@ -135,10 +148,13 @@ public enum MentionFinder {
 extension LineDiff {
     /// Rows for a side-by-side view: unchanged lines on both sides, removed on the left, added on the right.
     public struct Row: Sendable, Equatable {
+        /// The old line, or nil when the row only adds a line.
         public let left: Line?
+        /// The new line, or nil when the row only removes a line.
         public let right: Line?
     }
 
+    /// Pairs each run of removed lines with the added lines that follow it, for a two-column diff.
     public static func sideBySide(_ old: String, _ new: String) -> [Row] {
         let lines = compare(old, new)
         var rows: [Row] = []

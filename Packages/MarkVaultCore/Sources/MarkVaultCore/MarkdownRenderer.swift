@@ -1,10 +1,15 @@
 import Foundation
 import Markdown
 
+/// The output of rendering a note.
 public struct RenderedDocument: Sendable {
+    /// A complete HTML page: styles, theme palette, and any bundled scripts the note needs.
     public let html: String
+    /// Rendered note content only, without the page shell.
     public let bodyHTML: String
+    /// The note's text without markup, one line per block.
     public let plainText: String
+    /// Every heading, in document order.
     public let headings: [Heading]
 
     /// Body HTML without the preview's copy buttons, for copying and exporting.
@@ -13,7 +18,9 @@ public struct RenderedDocument: Sendable {
     }
 }
 
+/// Color palette for the preview.
 public enum PreviewTheme: String, CaseIterable, Sendable {
+    /// `system` follows light and dark mode; the others are fixed paper, sepia, dark, and high-contrast palettes.
     case system, paper, sepia, midnight, contrast
 }
 
@@ -24,10 +31,15 @@ public enum PreviewFont: String, CaseIterable, Sendable {
 
 /// How a document is styled and which bundled scripts the page may load.
 public struct RenderOptions: Sendable, Equatable {
+    /// Color palette (default `.system`).
     public var theme: PreviewTheme = .system
+    /// Base font size in CSS pixels (default 17).
     public var fontSize: Double = 17
+    /// Line height as a multiple of the font size (default 1.85).
     public var lineHeight: Double = 1.85
+    /// Maximum content width in CSS pixels (default 760).
     public var contentWidth: Int = 760
+    /// Typeface (default `.system`).
     public var font: PreviewFont = .system
     /// Extra CSS appended after the built-in styles (remote resources stay blocked by the page's policy).
     public var customCSS = ""
@@ -35,6 +47,9 @@ public struct RenderOptions: Sendable, Equatable {
     public var scripts = false
     /// Digits shown in right-to-left text (the note's source is not changed).
     public var digits: Bidi.Digits = .western
+    /// Show `https:` images from the web. Off by default: nothing is fetched unless the user opts in.
+    public var remoteImages = false
+    /// Default options: system theme and font, 17 px text, and no custom CSS, scripts, or remote images.
     public init() {}
 }
 
@@ -71,6 +86,7 @@ public enum MarkdownRenderer {
         return output + escape(ns.substring(from: cursor))
     }
 
+    /// Escapes `&`, `<`, `>`, `"`, and `'` for HTML text and attribute values.
     public static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -79,6 +95,7 @@ public enum MarkdownRenderer {
             .replacingOccurrences(of: "'", with: "&#39;")
     }
 
+    /// Renders with default options except `theme` and `fontSize`; see `render(_:direction:options:noteKeys:)`.
     public static func render(_ source: String, direction: TextDirection = .auto,
                               theme: PreviewTheme = .system, fontSize: Double = 17,
                               noteKeys: Set<String>? = nil) -> RenderedDocument {
@@ -241,6 +258,10 @@ public enum MarkdownRenderer {
                 }
                 return "<a href=\"\(escape(target))\"><bdi>\(children(node))</bdi></a>"
             case let image as Markdown.Image:
+                if options.remoteImages, let source = image.source, let url = URL(string: source),
+                   url.scheme?.lowercased() == "https", url.host != nil {
+                    return "<img src=\"\(escape(source))\" alt=\"\(escape(image.plainText))\" referrerpolicy=\"no-referrer\">"
+                }
                 guard let source = image.source, let url = URL(string: source), url.scheme == nil,
                       !source.hasPrefix("/"), !source.contains("..") else {
                     return "<span class=\"asset-note\">Image: \(escape(image.plainText)) (remote loading disabled)</span>"
@@ -327,7 +348,7 @@ public enum MarkdownRenderer {
         return """
         <!doctype html><html dir="\(direction)" data-theme="\(options.theme.rawValue)"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none';\(scriptPolicy) style-src 'unsafe-inline' \(asset); font-src \(asset) data:; img-src vault-asset: \(asset) data:; base-uri 'none'; form-action 'none'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none';\(scriptPolicy) style-src 'unsafe-inline' \(asset); font-src \(asset) data:; img-src vault-asset: \(asset) data:\(options.remoteImages ? " https:" : ""); base-uri 'none'; form-action 'none'">
         \(head)<style>\(palette)\(fonts)
         *{box-sizing:border-box}html{background:var(--bg);color:var(--fg)}
         body{font-family:\(family);font-size:\(options.fontSize)px;line-height:\(options.lineHeight);margin:0;padding:48px 52px 100px;overflow-wrap:anywhere}

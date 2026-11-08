@@ -11,7 +11,7 @@ public enum WritingStats {
 
     /// The `goal:` word count from front matter, if any.
     public static func goal(in text: String) -> Int? {
-        FrontMatter(text).fields["goal"].flatMap { Int($0.filter(\.isNumber)) }.flatMap { $0 > 0 ? $0 : nil }
+        FrontMatter.fields(in: text)["goal"].flatMap { Int($0.filter(\.isNumber)) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// `yyyy-MM-dd` keys, so the log is stable across time zones and calendars.

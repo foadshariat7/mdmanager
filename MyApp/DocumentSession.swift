@@ -7,7 +7,10 @@ final class DocumentSession: Identifiable {
     let id: URL
     let root: URL
     var title: String { id.deletingPathExtension().lastPathComponent }
-    private(set) var text: String
+    private(set) var text: String {
+        didSet { recount(text, typed: isTyping) }
+    }
+    @ObservationIgnored private var isTyping = false
     private(set) var base: Data
     private(set) var savedText: String
     private(set) var rendered: RenderedDocument?
@@ -26,8 +29,16 @@ final class DocumentSession: Identifiable {
     var mode: WorkspaceMode = .preview
     var isDirty: Bool { text != savedText }
     /// Set while the note's file is being renamed or moved, so no keystroke goes to the old path.
-    var isReadOnly = false
-    var words: Int { WritingStats.words(in: text) }
+    var isLocked = false
+    /// The file (or its folder) is not writable, e.g. locked in Finder or owned by another user.
+    var isWriteProtected = false
+    /// No edits are accepted while locked or write-protected.
+    var isReadOnly: Bool { isLocked || isWriteProtected }
+    /// Overlapping edits left marked after a merge (0 = none); shown until dismissed.
+    var mergeOverlaps = 0
+    /// Word count, kept current off the main thread for large notes so typing never waits for it.
+    private(set) var words = 0
+    @ObservationIgnored private var countTask: Task<Void, Never>?
     /// Word goal from the note's `goal:` front matter, or the app default (0 = none).
     var defaultGoal = 0
     var goal: Int? { WritingStats.goal(in: text) ?? (defaultGoal > 0 ? defaultGoal : nil) }
@@ -62,22 +73,35 @@ final class DocumentSession: Identifiable {
         self.recovery = recovery
         self.history = history
         scheduleRender()
-        lastWordCount = (snapshot.text as NSString).length < 1_000_000 ? WritingStats.words(in: snapshot.text) : nil
+        recount(snapshot.text, typed: false)
+    }
+
+    /// Updates `words`; typed growth is reported for daily totals and streaks (never negative).
+    private func recount(_ value: String, typed: Bool) {
+        countTask?.cancel()
+        func apply(_ count: Int) {
+            if typed, let last = lastWordCount, count > last { onWordsWritten?(count - last) }
+            lastWordCount = count
+            words = count
+        }
+        if (value as NSString).length < 60_000 { apply(WritingStats.words(in: value)); return }
+        countTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            let count = await Task.detached(priority: .utility) { WritingStats.words(in: value) }.value
+            guard !Task.isCancelled, let self, self.text == value else { return }
+            apply(count)
+        }
     }
 
     func edit(_ value: String) {
-        guard value != text else { return }
+        guard value != text, !isWriteProtected else { return }
+        isTyping = true
         text = value
+        isTyping = false
         revision += 1
         direction = Self.resolveDirection(value, default: defaultDirection)
         scheduleRender()
         onTextChange?(self)
-        // Track words written (skipped for very large notes to keep typing instant).
-        if (value as NSString).length < 1_000_000 {
-            let count = WritingStats.words(in: value)
-            if let last = lastWordCount, count > last { onWordsWritten?(count - last) }
-            lastWordCount = count
-        }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             guard let self else { return }
@@ -105,8 +129,8 @@ final class DocumentSession: Identifiable {
     }
 
     static func resolveDirection(_ text: String, default fallback: TextDirection) -> TextDirection {
-        let matter = FrontMatter(text)
-        return matter.fields["dir"] == nil ? fallback : matter.direction
+        guard let value = FrontMatter.fields(in: text)["dir"] else { return fallback }
+        return TextDirection(rawValue: value) ?? .auto
     }
 
     func setDirection(_ value: TextDirection) {
@@ -163,7 +187,7 @@ final class DocumentSession: Identifiable {
     }
 
     func save() async {
-        guard isDirty, !isSaving, conflict == nil else { return }
+        guard isDirty, !isSaving, conflict == nil, !isWriteProtected else { return }
         isSaving = true
         let source = text
         var succeeded = false
@@ -247,6 +271,28 @@ final class DocumentSession: Identifiable {
                 try await recovery.clear(id)
             }
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Combines unsaved edits with the version on disk. Overlapping edits are kept between conflict markers
+    /// for the writer to settle; both original versions go to Version History first. Returns the overlap count.
+    @discardableResult
+    func mergeConflict() async -> Int {
+        guard let external = conflict else { return 0 }
+        let merged = ThreeWayMerge.merge(base: savedText, mine: text, theirs: external.text)
+        await snapshot(text, reason: "Before merging")
+        await snapshot(external.text, reason: "Replaced disk version")
+        base = external.data
+        hadBOM = external.hadBOM
+        savedText = external.text
+        conflict = nil
+        errorMessage = nil
+        text = merged.text
+        direction = Self.resolveDirection(text, default: defaultDirection)
+        revision += 1
+        scheduleRender()
+        onTextChange?(self)
+        if merged.conflicts == 0 { await save() }
+        return merged.conflicts
     }
 
     /// Why this note cannot be saved right now, for the quit dialog.

@@ -3,8 +3,10 @@ import Markdown
 
 /// Converts Markdown into the text formats other apps expect when pasting.
 public enum FormatConverter {
+    /// Slack mrkdwn, Jira wiki markup, or plain text for LinkedIn with Unicode bold.
     public enum Target: Sendable { case slack, jira, linkedIn }
 
+    /// Converts Markdown `source` (front matter dropped) to `target` markup, collapsing runs of blank lines.
     public static func convert(_ source: String, to target: Target) -> String {
         LargeStack.run { convertOnCurrentThread(NestingGuard.limit(source), to: target) }
     }
@@ -159,7 +161,9 @@ public enum FormatConverter {
 /// LinkedIn and similar sites strip formatting; Unicode "mathematical" letters keep bold and italic visible.
 /// Only Latin letters and digits have such forms; other scripts (Persian, Arabic, Hebrew…) are left as they are.
 public enum UnicodeStyle {
+    /// Latin letters and digits as Unicode sans-serif bold; other characters are unchanged.
     public static func bold(_ text: String) -> String { map(text, upper: 0x1D5D4, lower: 0x1D5EE, digit: 0x1D7EC) }
+    /// Latin letters as Unicode sans-serif italic; digits and other characters are unchanged.
     public static func italic(_ text: String) -> String { map(text, upper: 0x1D608, lower: 0x1D622, digit: nil) }
 
     private static func map(_ text: String, upper: UInt32, lower: UInt32, digit: UInt32?) -> String {
@@ -181,6 +185,7 @@ public enum UnicodeStyle {
 
 /// Finds the Markdown source of a single block, for one-click copy from the preview.
 public enum BlockExtractor {
+    /// Blocks the preview can copy: code blocks, tables, and heading sections.
     public enum Kind: String, Sendable { case code, table, section }
 
     /// The `index`-th code block or table (0-based, in document order), or the section under the `index`-th heading.

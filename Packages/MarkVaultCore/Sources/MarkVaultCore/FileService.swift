@@ -1,22 +1,29 @@
 import Foundation
 import CryptoKit
 
+/// A note as read from disk: decoded text plus the exact bytes, for conflict checks on save.
 public struct FileSnapshot: Sendable {
+    /// File contents decoded as UTF-8, without any byte order mark.
     public let text: String
+    /// Raw file bytes, BOM included; pass them as `expected` when saving.
     public let data: Data
+    /// Whether the file started with a UTF-8 byte order mark, so saving can keep it.
     public let hadBOM: Bool
 }
 
 /// Serializes app file operations and checks disk revisions inside coordinated writes.
 public actor FileService {
+    /// Creates a file service; calls on one instance run one at a time.
     public init() {}
 
+    /// Throws `VaultError.outsideVault` unless `url`, with symlinks resolved, is strictly inside `root`.
     public func validate(_ url: URL, root: URL) throws {
         let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
         guard resolved.hasPrefix(resolvedRoot + "/") else { throw VaultError.outsideVault }
     }
 
+    /// Every `.md` and `.markdown` file under `root`, sorted by title; skips hidden files, packages, and symlinks. Supports cancellation.
     public func list(_ root: URL) throws -> [VaultFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey]
         var enumerationError: Error?
@@ -40,6 +47,7 @@ public actor FileService {
         return result.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// Reads a note inside `root`, stripping a UTF-8 BOM from the text; throws `invalidEncoding` for non-UTF-8 data.
     public func read(_ url: URL, root: URL) throws -> FileSnapshot {
         try validate(url, root: root)
         let data = try Data(contentsOf: url)
@@ -48,6 +56,7 @@ public actor FileService {
         return FileSnapshot(text: text, data: data, hadBOM: bom)
     }
 
+    /// Atomically writes `text` (with a BOM if `hadBOM`) only if the file still equals `expected`, else throws `conflict`.
     public func save(_ text: String, at url: URL, root: URL, expected: Data, hadBOM: Bool = false) throws -> Data {
         try validate(url, root: root)
         guard try Data(contentsOf: url) == expected else { throw VaultError.conflict }
@@ -103,6 +112,7 @@ public actor FileService {
         return url
     }
 
+    /// Renames a note in its folder, adding the old extension unless `name` ends in `.md` or `.markdown`; never overwrites.
     public func rename(_ url: URL, to name: String, root: URL) throws -> URL {
         let clean = try Self.validName(name)
         let lower = clean.lowercased()
@@ -148,6 +158,7 @@ public actor FileService {
         return result.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    /// Creates the folder `name` in `parent`, which must be in the vault, and returns its URL; fails if it exists.
     public func createFolder(_ name: String, in parent: URL, root: URL) throws -> URL {
         let clean = try Self.validName(name)
         try validateDirectory(parent, root: root)
@@ -178,6 +189,7 @@ public actor FileService {
         throw VaultError.invalidName
     }
 
+    /// Renames a folder in place and returns its new URL; fails if the name is invalid or already taken.
     public func renameFolder(_ url: URL, to name: String, root: URL) throws -> URL {
         let clean = try Self.validName(name)
         try validate(url, root: root)
@@ -186,6 +198,7 @@ public actor FileService {
         return destination
     }
 
+    /// Moves an item in the vault to the Trash and returns its new location, for undo.
     public func trash(_ url: URL, root: URL) throws -> URL {
         try validate(url, root: root)
         var destination: NSURL?
@@ -194,6 +207,7 @@ public actor FileService {
         return destination as URL
     }
 
+    /// Moves an item into `directory` under the same name and returns the new URL; a no-op if it is already there.
     public func move(_ url: URL, to directory: URL, root: URL) throws -> URL {
         let destination = directory.appendingPathComponent(url.lastPathComponent)
         try validate(url, root: root)
@@ -203,11 +217,13 @@ public actor FileService {
         return destination
     }
 
+    /// Moves a trashed item back to `url`, which must be inside the vault.
     public func restore(_ trashed: URL, to url: URL, root: URL) throws {
         try validate(url, root: root)
         try FileManager.default.moveItem(at: trashed, to: url)
     }
 
+    /// Notes whose path or text contains `query` after normalization, in `files` order; reads a file only when its path does not match.
     public func search(_ query: String, files: [VaultFile], root: URL) throws -> [URL] {
         let needle = SearchNormalizer.normalize(query)
         var matches: [URL] = []
@@ -224,33 +240,45 @@ public actor FileService {
     }
 }
 
+/// Unsaved editor text kept outside the vault so edits survive a crash or a missing file.
 public struct RecoveryEntry: Codable, Sendable, Identifiable {
+    /// The note's path.
     public var id: String { url.path }
+    /// The note the text belongs to.
     public let url: URL
+    /// The unsaved editor text.
     public let text: String
+    /// Disk bytes the edits started from, for conflict detection when restoring.
     public let base: Data
+    /// When the entry was written.
     public let date: Date
+    /// Creates an entry; `date` defaults to now.
     public init(url: URL, text: String, base: Data, date: Date = .now) {
         self.url = url; self.text = text; self.base = base; self.date = date
     }
 }
 
+/// Stores one recovery entry per note as JSON in `directory`, named by a SHA-256 hash of the note's path.
 public actor RecoveryService {
     private let directory: URL
+    /// Creates a service that keeps entries in `directory`, which is created on first write.
     public init(directory: URL) { self.directory = directory }
     private func location(_ url: URL) -> URL {
         let hash = SHA256.hash(data: Data(url.path.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appendingPathComponent(hash + ".json")
     }
+    /// Saves `entry` atomically, replacing any earlier entry for the same note.
     public func write(_ entry: RecoveryEntry) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(entry).write(to: location(entry.url), options: .atomic)
     }
+    /// The stored entry for `url`, or nil if there is none.
     public func read(_ url: URL) throws -> RecoveryEntry? {
         let path = location(url)
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
         return try JSONDecoder().decode(RecoveryEntry.self, from: Data(contentsOf: path))
     }
+    /// Deletes the entry for `url`, if there is one.
     public func clear(_ url: URL) throws {
         let path = location(url)
         if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }

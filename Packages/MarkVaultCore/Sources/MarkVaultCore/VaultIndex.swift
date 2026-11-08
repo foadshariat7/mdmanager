@@ -2,13 +2,16 @@ import Foundation
 
 /// One source line and the exact terminator that ended it ("\n", "\r\n", "\r", or "" for the last line).
 public struct SourceLine: Sendable, Equatable {
+    /// Line text without its terminator.
     public var content: String
+    /// The line's ending exactly as in the source, or empty for an unterminated last line.
     public let terminator: String
 }
 
 /// Tracks fenced code blocks: a fence of N backticks or tildes closes only with the same character, at least N long.
 public struct FenceTracker {
     private var open: (character: Character, length: Int)?
+    /// Starts outside any fenced block.
     public init() {}
 
     /// Returns true when `line` is a fence line or inside a fenced block.
@@ -53,6 +56,7 @@ public enum ProseScanner {
         return result
     }
 
+    /// Reassembles lines with their original terminators; the inverse of `splitLines`.
     public static func join(_ lines: [SourceLine]) -> String {
         lines.map { $0.content + $0.terminator }.joined()
     }
@@ -67,6 +71,7 @@ public enum ProseScanner {
         splitLines(text).first { !$0.terminator.isEmpty }?.terminator ?? "\n"
     }
 
+    /// Whether `text` ends with `\n`, `\r\n`, or `\r`.
     public static func endsWithNewline(_ text: String) -> Bool {
         guard let last = text.last else { return false }
         return last == "\n" || last == "\r\n" || last == "\r"
@@ -97,11 +102,13 @@ public enum ProseScanner {
     }
 }
 
+/// Finds `#tags` in a note's front matter and prose.
 public enum TagExtractor {
     // A tag starts after whitespace or punctuation, may contain letters, digits, _, -, / and ZWNJ,
     // and must contain at least one letter (so "#1" and "#123" are not tags).
     static let pattern = SafeRegex("(?<![\\p{L}\\p{N}_/&#\\]\\)])(?<!\\]\\()#([\\p{L}\\p{N}_][\\p{L}\\p{N}_\\-/\\u200C]*)")
 
+    /// Unique tags from front matter and prose (not code), trailing `-`, `/`, and ZWNJ trimmed, in Finder sort order.
     public static func tags(in source: String) -> [String] {
         let matter = FrontMatter(source)
         var found = Set(matter.tags)
@@ -118,20 +125,26 @@ public enum TagExtractor {
     }
 }
 
+/// An outgoing link from one note to another.
 public struct NoteLink: Hashable, Sendable {
     /// Note name or relative path, without any `#heading` part.
     public let target: String
+    /// Display text from `[[Note|alias]]`, or nil.
     public let alias: String?
+    /// 1-based line of the link in the full source, front matter included.
     public let line: Int
 }
 
+/// Parses, rewrites, and normalizes `[[wiki]]` links.
 public enum WikiLinks {
+    /// URL scheme for links to notes in rendered HTML (`vault-note:Title`).
     public static let scheme = "vault-note"
     static let pattern = SafeRegex("!?\\[\\[([^\\[\\]|\\n]+?)(?:\\|([^\\[\\]\\n]+?))?\\]\\]")
     // [text](relative/path.md) style links to other notes.
     static let markdownLink = SafeRegex("\\]\\(<?([^)<>:]+?\\.(?:md|markdown))(?:#[^)>]*)?>?\\)",
                                                                   options: .caseInsensitive)
 
+    /// The target without its `#heading` part, trimmed of spaces.
     public static func stripAnchor(_ target: String) -> String {
         String(target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
             .trimmingCharacters(in: .whitespaces)
@@ -201,28 +214,42 @@ public enum WikiLinks {
     }
 }
 
+/// A note's text and metadata as input to the search engine.
 public struct SearchDocument: Sendable {
+    /// The note's location.
     public let url: URL
+    /// Note title (file name without extension).
     public let title: String
+    /// Vault-relative path, for `path:` filters and term matches.
     public let relativePath: String
+    /// Full note text, front matter included.
     public let text: String
+    /// The note's tags, for `tag:` filters.
     public let tags: [String]
+    /// Modification date, for `modified:` filters and recency order.
     public let modified: Date
+    /// Creates a document; tags default to none and the date to `distantPast`.
     public init(url: URL, title: String, relativePath: String, text: String, tags: [String] = [], modified: Date = .distantPast) {
         self.url = url; self.title = title; self.relativePath = relativePath; self.text = text
         self.tags = tags; self.modified = modified
     }
 }
 
+/// A search result for one note.
 public struct SearchHit: Sendable, Equatable {
+    /// The matching note.
     public let url: URL
+    /// Whether every term appears in the title; such hits rank first.
     public let titleMatch: Bool
+    /// Total occurrences of the terms in the text (0 for filter-only queries).
     public let count: Int
     /// The first matching line, trimmed around the match.
     public let snippet: String
+    /// 1-based line of `snippet`, or 0 when no line of the text matched.
     public let line: Int
 }
 
+/// In-memory search over `SearchDocument`s with normalization and simple ranking.
 public enum SearchEngine {
     /// Every term must appear in the title, path, or text. Title matches rank first, then match count.
     public static func search(_ query: String, in documents: [SearchDocument]) -> [SearchHit] {

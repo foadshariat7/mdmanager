@@ -2,30 +2,45 @@ import Foundation
 
 /// Finds broken note links, missing images, and assets no note uses.
 public enum LinkDoctor {
+    /// A note link whose target does not resolve to any note.
     public struct BrokenLink: Sendable, Equatable, Identifiable {
+        /// Source path, line, and target, unique within a report.
         public var id: String { "\(source.path):\(line):\(target)" }
+        /// The note that contains the link.
         public let source: URL
+        /// 1-based line of the link in the source note.
         public let line: Int
+        /// The link target as written, without any `#heading` part.
         public let target: String
         /// The closest existing note title, if any is reasonably close.
         public let suggestion: String?
     }
 
+    /// An image embed whose relative path points at no file in the vault.
     public struct MissingImage: Sendable, Equatable, Identifiable {
+        /// Source path, line, and image path, unique within a report.
         public var id: String { "\(source.path):\(line):\(path)" }
+        /// The note that embeds the image.
         public let source: URL
+        /// 1-based line of the embed in the source note.
         public let line: Int
+        /// The image path exactly as written in the note (possibly percent-encoded).
         public let path: String
         /// A file with the same name elsewhere in the vault, as a path relative to the note.
         public let replacement: String?
     }
 
+    /// Results of a vault link check.
     public struct Report: Sendable, Equatable {
+        /// Links to notes that do not exist.
         public var brokenLinks: [BrokenLink] = []
+        /// Image embeds whose files do not exist.
         public var missingImages: [MissingImage] = []
         /// Vault-relative paths of image/PDF files that no note references.
         public var unusedAssets: [String] = []
+        /// Whether the scan found no broken links, missing images, or unused assets.
         public var isClean: Bool { brokenLinks.isEmpty && missingImages.isEmpty && unusedAssets.isEmpty }
+        /// Creates an empty report.
         public init() {}
     }
 

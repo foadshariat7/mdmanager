@@ -179,6 +179,28 @@
         }
       }
     },
+    "%@, %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@، %2$@"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@، %2$@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "%@, line %lld": {
       "localizations": {
         "ar": {
@@ -1544,28 +1566,6 @@
         }
       }
     },
-    "A few shortcuts for a quieter workflow.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بعض الاختصارات لسير عمل أكثر هدوءًا."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "چند میان‌بر برای کاری آرام‌تر."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כמה קיצורים לעבודה שקטה יותר."
-          }
-        }
-      }
-    },
     "A home for your thoughts": {
       "localizations": {
         "ar": {
@@ -2380,6 +2380,28 @@
         }
       }
     },
+    "Before merging": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قبل الدمج"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیش از ادغام"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לפני מיזוג"
+          }
+        }
+      }
+    },
     "Before restore": {
       "localizations": {
         "ar": {
@@ -3146,6 +3168,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "הקוד הועתק"
+          }
+        }
+      }
+    },
+    "Combine both versions; overlapping edits are marked for you to choose": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دمج النسختين؛ تُعلَّم التعديلات المتداخلة لتختار بينها"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ترکیب هر دو نسخه؛ ویرایش‌های هم‌پوشان علامت‌گذاری می‌شوند تا خودتان انتخاب کنید"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שילוב שתי הגרסאות; עריכות חופפות מסומנות כדי שתבחרו"
           }
         }
       }
@@ -4008,28 +4052,6 @@
         }
       }
     },
-    "Cycle direction": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تبديل الاتجاه"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تغییر چرخشی جهت"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "החלפת כיוון"
-          }
-        }
-      }
-    },
     "DIRECTION": {
       "localizations": {
         "ar": {
@@ -4580,6 +4602,28 @@
         }
       }
     },
+    "Duplicate to Edit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تكرار للتحرير"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تکثیر برای ویرایش"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שכפול לעריכה"
+          }
+        }
+      }
+    },
     "Each capture": {
       "localizations": {
         "ar": {
@@ -5042,28 +5086,6 @@
         }
       }
     },
-    "Export HTML…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تصدير HTML…"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "صدور HTML…"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייצוא HTML…"
-          }
-        }
-      }
-    },
     "Export PDF": {
       "localizations": {
         "ar": {
@@ -5082,28 +5104,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ייצוא PDF"
-          }
-        }
-      }
-    },
-    "Export PDF…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تصدير PDF…"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "صدور PDF…"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייצוא PDF…"
           }
         }
       }
@@ -5192,50 +5192,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "יוצאו %lld מתוך %lld פתקים"
-          }
-        }
-      }
-    },
-    "Exported HTML": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تم تصدير HTML"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HTML صادر شد"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייצוא HTML הושלם"
-          }
-        }
-      }
-    },
-    "Exported PDF": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تم تصدير PDF"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF صادر شد"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייצוא PDF הושלם"
           }
         }
       }
@@ -6164,28 +6120,6 @@
         }
       }
     },
-    "HTML…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HTML…"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HTML…"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HTML…"
-          }
-        }
-      }
-    },
     "Heading": {
       "localizations": {
         "ar": {
@@ -6670,28 +6604,6 @@
         }
       }
     },
-    "Insert link": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إدراج رابط"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "درج پیوند"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הוספת קישור"
-          }
-        }
-      }
-    },
     "Interface text": {
       "localizations": {
         "ar": {
@@ -7062,28 +6974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "תוויות"
-          }
-        }
-      }
-    },
-    "LAST MODIFIED": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر تعديل"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخرین تغییر"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שינוי אחרון"
           }
         }
       }
@@ -7946,6 +7836,28 @@
         }
       }
     },
+    "Merge": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دمج"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ادغام"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מיזוג"
+          }
+        }
+      }
+    },
     "Merge conflict": {
       "localizations": {
         "ar": {
@@ -7964,6 +7876,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "התנגשות מיזוג"
+          }
+        }
+      }
+    },
+    "Merged. %lld overlapping edits are marked with <<<<<<< — keep the text you want and delete the markers.": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم الدمج. التعديلات المتداخلة (%lld) مُعلَّمة بـ <<<<<<< — احتفظ بالنص الذي تريده واحذف العلامات."
+                }
+              }
+            }
+          }
+        },
+        "fa": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ادغام شد. %lld ویرایش هم‌پوشان با <<<<<<< علامت خورده است — متن دلخواه را نگه دارید و نشانه‌ها را پاک کنید."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ادغام شد. %lld ویرایش هم‌پوشان با <<<<<<< علامت خورده‌اند — متن دلخواه را نگه دارید و نشانه‌ها را پاک کنید."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "מוזג. עריכה חופפת אחת מסומנת ב־<<<<<<< — השאירו את הטקסט הרצוי ומחקו את הסימונים."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "מוזג. %lld עריכות חופפות מסומנות ב־<<<<<<< — השאירו את הטקסט הרצוי ומחקו את הסימונים."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "מוזג. %lld עריכות חופפות מסומנות ב־<<<<<<< — השאירו את הטקסט הרצוי ומחקו את הסימונים."
+                }
+              }
+            }
           }
         }
       }
@@ -8228,28 +8228,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "הועבר לפח"
-          }
-        }
-      }
-    },
-    "NAME": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الاسم"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نام"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שם"
           }
         }
       }
@@ -8800,28 +8778,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "אין פתקים תואמים"
-          }
-        }
-      }
-    },
-    "No metadata yet. Add a YAML block at the start of your note.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا توجد بيانات وصفية بعد. أضف كتلة YAML في بداية ملاحظتك."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "هنوز فراداده‌ای نیست. یک بلوک YAML در ابتدای یادداشت اضافه کنید."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אין עדיין מטא־נתונים. אפשר להוסיף בלוק YAML בתחילת הפתק."
           }
         }
       }
@@ -9438,6 +9394,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "בעמוד זה"
+          }
+        }
+      }
+    },
+    "Off by default. When on, https images in your notes are downloaded by the preview; nothing else ever leaves your Mac. Scripts and other remote content stay blocked.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف افتراضيًا. عند تشغيله، تُنزّل المعاينة صور https الموجودة في ملاحظاتك؛ ولا يغادر جهاز Mac أي شيء آخر. تبقى البرامج النصية وأي محتوى بعيد آخر محظورة."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، پیش‌نمایش تصاویر https یادداشت‌هایتان را بارگیری می‌کند؛ هیچ چیز دیگری از مک شما خارج نمی‌شود. اسکریپت‌ها و دیگر محتوای راه دور همچنان مسدود می‌مانند."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבוי כברירת מחדל. כשהוא מופעל, התצוגה המקדימה מורידה תמונות https מהפתקים שלך; שום דבר אחר לא יוצא מה־Mac. סקריפטים ותוכן מרוחק אחר נשארים חסומים."
           }
         }
       }
@@ -10234,28 +10212,6 @@
         }
       }
     },
-    "Present": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "عرض تقديمي"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ارائه"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הצגה"
-          }
-        }
-      }
-    },
     "Present as slides (⌥⌘P). Separate slides with --- on its own line.": {
       "localizations": {
         "ar": {
@@ -10516,6 +10472,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "הדפסה…"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخصوصية"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حریم خصوصی"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרטיות"
           }
         }
       }
@@ -11752,28 +11730,6 @@
         }
       }
     },
-    "Save version": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حفظ إصدار"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ذخیرهٔ نسخه"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שמירת גרסה"
-          }
-        }
-      }
-    },
     "Save version now": {
       "localizations": {
         "ar": {
@@ -12298,6 +12254,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "הצגת הגרף"
+          }
+        }
+      }
+    },
+    "Show images from the web in previews": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض الصور من الويب في المعاينات"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش تصاویر وب در پیش‌نمایش"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגת תמונות מהרשת בתצוגה המקדימה"
           }
         }
       }
@@ -13292,28 +13270,6 @@
         }
       }
     },
-    "The PDF could not be created.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تعذّر إنشاء ملف PDF."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF ساخته نشد."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא ניתן היה ליצור את ה־PDF."
-          }
-        }
-      }
-    },
     "The export did not finish.": {
       "localizations": {
         "ar": {
@@ -13508,6 +13464,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "פתקים אלה לא יוצאו: %@"
+          }
+        }
+      }
+    },
+    "This file is read-only, so it can’t be edited here.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الملف للقراءة فقط، لذا لا يمكن تحريره هنا."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این فایل فقط‌خواندنی است و اینجا ویرایش نمی‌شود."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקובץ מוגן מפני כתיבה, ולכן אי אפשר לערוך אותו כאן."
           }
         }
       }
@@ -13710,28 +13688,6 @@
         }
       }
     },
-    "Today’s note": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ملاحظة اليوم"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "یادداشت امروز"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפתק של היום"
-          }
-        }
-      }
-    },
     "Today’s note could not be opened.": {
       "localizations": {
         "ar": {
@@ -13794,28 +13750,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "הצגה/הסתרה של סרגל הספריה"
-          }
-        }
-      }
-    },
-    "Toggle list and grid": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "التبديل بين القائمة والشبكة"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تغییر بین فهرست و شبکه"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מעבר בין רשימה לרשת"
           }
         }
       }
@@ -15030,28 +14964,6 @@
         }
       }
     },
-    "Your notes stay on your Mac. Remote preview content is blocked.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تبقى ملاحظاتك على جهاز Mac الخاص بك. المحتوى البعيد في المعاينة محظور."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "یادداشت‌هایتان روی Mac شما می‌مانند. محتوای راه دور در پیش‌نمایش مسدود است."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפתקים שלך נשארים ב־Mac שלך. תוכן מרוחק בתצוגה המקדימה חסום."
-          }
-        }
-      }
-    },
     "Your writing": {
       "localizations": {
         "ar": {
@@ -15095,6 +15007,9 @@
           }
         }
       }
+    },
+    "[[%@]]": {
+      "shouldTranslate": false
     },
     "taskFilter.all": {
       "extractionState": "manual",
@@ -15183,7 +15098,6 @@
         }
       }
     },
-    "·": {},
     "· %lld large notes not searchable": {
       "localizations": {
         "ar": {

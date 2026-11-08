@@ -2,7 +2,7 @@
 
 ## Automated (run before every release)
 
-`cd Packages/MarkVaultCore && swift test` — 86 tests covering:
+`cd Packages/MarkVaultCore && swift test` — 91 tests covering:
 
 - **File safety:** conflict detection on external edits, symlink escape refusal, invalid UTF-8 left untouched,
   BOM and CRLF preserved through saves, asset saving never overwrites.
@@ -11,6 +11,8 @@
 - **Rewrites:** link updates on rename/move (titles, paths, duplicates, Persian names), task toggles with line
   fingerprints, front-matter edits, direction markers, inbox appends, find & replace.
 - **Exports:** Word package validity (unzip, XML parse, `textutil` read-back), CRC-32, Slack/Jira/LinkedIn.
+- **Merge and privacy:** three-way merge (separate lines, overlaps, CRLF, appends/deletes); remote images blocked
+  unless opted in, `http:`/`file:` never loaded; fast front-matter reader matches the full parser.
 - **Search:** query syntax, filters, ranking, fuzzy matching, persistent FTS5 index (reopen, normalize, remove).
 - **RTL corpus:** Persian, Arabic, Hebrew, and mixed documents — directions, LTR code/math, tasks, search.
 - **Robustness:** empty files, a 1 MB single line, 300-level lists, 200-level quotes, malformed tables,
@@ -26,8 +28,9 @@ Use a copy of a real vault plus the built-in Getting Started notes.
    ⌘B/⌘I/⇧⌘C; paste a screenshot (lands in `assets/`); paste from Safari (Markdown).
 3. **RTL:** Persian note in Automatic and RTL; `{dir=ltr}` on one paragraph; ⇧⌘D cycles; Persian digits
    setting; launch with Persian/Arabic/Hebrew as first language — interface mirrors.
-4. **Safety:** edit a note in another editor while it is open with unsaved changes — conflict banner; Keep Mine
-   and Use Disk Version both appear in Version History. Force-quit while typing — text recovered on relaunch.
+4. **Safety:** edit a note in another editor while it is open with unsaved changes — conflict banner; try Merge,
+   Keep Mine, and Use Disk Version; both versions appear in Version History. Lock a file in Finder (Get Info ▸
+   Locked) — it opens read-only with Duplicate to Edit. Force-quit while typing — text recovered on relaunch.
 5. **Links:** rename a linked note — other notes update; Link & Asset Doctor finds and fixes a broken link.
 6. **Search:** `tag:`, `has:task`, `modified:7d`; save as collection; Quick Open fuzzy.
 7. **Tasks:** check off from Task Hub and from the preview; due dates group correctly.

@@ -1,11 +1,17 @@
 import Foundation
 import CryptoKit
 
+/// A stored snapshot of a note.
 public struct HistoryVersion: Identifiable, Sendable, Equatable {
+    /// The snapshot's file name, unique within a note's history.
     public var id: String { file.lastPathComponent }
+    /// Location of the snapshot file in the history folder.
     public let file: URL
+    /// When the snapshot was taken, to the millisecond.
     public let date: Date
+    /// Why it was taken, e.g. `auto` or a user label (underscores shown as spaces).
     public let reason: String
+    /// Snapshot size in bytes.
     public let size: Int
 }
 
@@ -15,6 +21,7 @@ public actor HistoryService {
     private let directory: URL
     private let limit: Int
 
+    /// Creates a history store in `directory` that keeps at most `limit` versions per note.
     public init(directory: URL, limit: Int = 200) {
         self.directory = directory
         self.limit = limit
@@ -62,6 +69,7 @@ public actor HistoryService {
         }.sorted { $0.date > $1.date }
     }
 
+    /// Text of `version`; throws `outsideVault` if its file is not inside the history directory.
     public func read(_ version: HistoryVersion) throws -> String {
         guard version.file.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/") else {
             throw VaultError.outsideVault
@@ -90,12 +98,17 @@ public actor HistoryService {
 
 /// Line-level diff for showing what changed between two versions.
 public enum LineDiff {
+    /// Whether a line is unchanged, only in the new text, or only in the old text.
     public enum Kind: Sendable { case same, added, removed }
+    /// One line of a diff.
     public struct Line: Sendable, Equatable {
+        /// How the line changed.
         public let kind: Kind
+        /// The line's text, without its terminator.
         public let text: String
     }
 
+    /// Line diff from `old` to `new` in document order, with removals before additions in each change.
     public static func compare(_ old: String, _ new: String) -> [Line] {
         let before = ProseScanner.lines(of: old).map(String.init)
         let after = ProseScanner.lines(of: new).map(String.init)

@@ -6,14 +6,21 @@ import SQLite3
 /// unchanged files, and free-text search narrows candidates without scanning every note.
 /// Text is indexed after `SearchNormalizer` (Persian/Arabic letter variants, ZWNJ, diacritics, case).
 public actor SearchIndexStore {
+    /// Stored state of one note.
     public struct Row: Sendable {
+        /// Modification date when the note was indexed.
         public let modified: Date
+        /// File size in bytes when the note was indexed.
         public let size: Int
+        /// The note's original, unnormalized text.
         public let text: String
     }
 
+    /// SQLite failures, carrying SQLite's error message.
     public enum IndexError: Error, LocalizedError {
+        /// The database could not be opened, or a statement failed.
         case openFailed(String), statementFailed(String)
+        /// A user-facing message that includes SQLite's error.
         public var errorDescription: String? {
             switch self {
             case .openFailed(let message): "The search index could not be opened: \(message)"
@@ -26,6 +33,7 @@ public actor SearchIndexStore {
     private static let schemaVersion: Int32 = 1
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+    /// Opens or creates the database at `url` (and its folder) in WAL mode; rebuilds the tables when the schema version changed.
     public init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var handle: OpaquePointer?
@@ -83,6 +91,7 @@ public actor SearchIndexStore {
         }
     }
 
+    /// Deletes notes by path in one transaction.
     public func remove(_ paths: [String]) throws {
         guard let db, !paths.isEmpty else { return }
         try Self.execute(db, "BEGIN")

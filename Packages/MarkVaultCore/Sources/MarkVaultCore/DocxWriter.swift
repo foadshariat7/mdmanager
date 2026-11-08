@@ -8,8 +8,10 @@ public struct ZipWriter {
     private var central = Data()
     private var count: UInt16 = 0
 
+    /// Creates an empty archive.
     public init() {}
 
+    /// Appends an uncompressed entry at `path`, with a UTF-8 file name and CRC-32 checksum.
     public mutating func add(_ path: String, _ content: Data) {
         let name = Data(path.utf8)
         let crc = CRC32.checksum(content)
@@ -30,6 +32,7 @@ public struct ZipWriter {
         count += 1
     }
 
+    /// The complete archive bytes (entries, central directory, end record); the writer is not modified.
     public func finish() -> Data {
         var output = data
         let start = UInt32(output.count)

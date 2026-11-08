@@ -213,3 +213,56 @@ private let corpus: [(name: String, text: String)] = [
     #expect(MarkdownRenderer.render(quote).bodyHTML.contains("deep quote"))
     #expect(NestingGuard.limit("> normal\n- list") == "> normal\n- list")
 }
+
+// MARK: Three-way merge (external change while editing)
+
+@Test func mergeCombinesChangesOnDifferentLines() {
+    let base = "# Title\n\nalpha\nbeta\ngamma\n"
+    let mine = "# Title\n\nalpha (mine)\nbeta\ngamma\n"
+    let theirs = "# Title\n\nalpha\nbeta\ngamma (disk)\n"
+    let result = ThreeWayMerge.merge(base: base, mine: mine, theirs: theirs)
+    #expect(result.conflicts == 0)
+    #expect(result.text == "# Title\n\nalpha (mine)\nbeta\ngamma (disk)\n")
+}
+
+@Test func mergeKeepsBothSidesOfAnOverlap() {
+    let base = "a\nb\nc\n"
+    let result = ThreeWayMerge.merge(base: base, mine: "a\nmine\nc\n", theirs: "a\ndisk\nc\n")
+    #expect(result.conflicts == 1)
+    #expect(result.text == "a\n\(ThreeWayMerge.mineMarker)\nmine\n\(ThreeWayMerge.separator)\ndisk\n\(ThreeWayMerge.theirsMarker)\nc\n")
+}
+
+@Test func mergeHandlesAppendsDeletesAndCRLF() {
+    let base = "سلام\r\nline\r\nend\r\n"
+    let mine = "سلام\r\nline\r\nend\r\nadded by me\r\n"
+    let theirs = "سلام\r\nend\r\n"
+    let result = ThreeWayMerge.merge(base: base, mine: mine, theirs: theirs)
+    #expect(result.conflicts == 0)
+    #expect(result.text == "سلام\r\nend\r\nadded by me\r\n")
+    #expect(ThreeWayMerge.merge(base: base, mine: base, theirs: theirs).text == theirs)
+    #expect(ThreeWayMerge.merge(base: base, mine: mine, theirs: base).text == mine)
+    #expect(ThreeWayMerge.merge(base: "", mine: "x", theirs: "y").conflicts == 1)
+}
+
+@Test func remoteImagesStayBlockedUnlessOptedIn() {
+    let source = "![logo](https://example.com/a.png) ![x](http://example.com/b.png) ![y](file:///etc/passwd)"
+    let blocked = MarkdownRenderer.render(source).html
+    #expect(!blocked.contains("https://example.com/a.png\""))
+    #expect(!blocked.contains("img-src vault-asset: mv-asset://local/ data: https:"))
+    var options = RenderOptions()
+    options.remoteImages = true
+    let allowed = MarkdownRenderer.render(source, direction: .auto, options: options).html
+    #expect(allowed.contains("<img src=\"https://example.com/a.png\""))
+    #expect(allowed.contains("no-referrer"))
+    #expect(!allowed.contains("src=\"http://example.com"))   // plain http never loads
+    #expect(!allowed.contains("file:///etc"))
+    #expect(allowed.contains(" https:;"))
+}
+
+@Test func fastFrontMatterFieldsMatchFullParse() {
+    for source in ["---\ndir: rtl\ngoal: 500\n---\nbody", "---\r\ndir: \"ltr\"\r\n---\r\n", "no front matter", "---\ndir: rtl\nnever closed",
+                   "", "---", "--- \ndir: rtl\n---\n", "\u{FEFF}---\ndir: rtl\n---\n"] {
+        #expect(FrontMatter.fields(in: source) == FrontMatter(source).fields, "\(source.debugDescription)")
+    }
+    #expect(WritingStats.goal(in: "---\ngoal: 500 words\n---\n") == 500)
+}

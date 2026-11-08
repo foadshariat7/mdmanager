@@ -2,7 +2,9 @@ import Foundation
 
 /// Parses `git status --porcelain=v1 -z` into per-file states for badges.
 public enum GitStatus {
+    /// A file's Git state; raw values are the porcelain status letters.
     public enum State: String, Sendable, Equatable {
+        /// Modified, added, deleted, renamed or copied, untracked, or with merge conflicts.
         case modified = "M", added = "A", deleted = "D", renamed = "R", untracked = "?", conflicted = "U"
     }
 

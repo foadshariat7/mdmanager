@@ -6,18 +6,28 @@ import Foundation
 /// - `modified:` accepts `today`, `yesterday`, `7d`, `2w`, `3m`, `1y`, `>2026-01-01`, `<2026-06-30`
 /// - `has:` accepts `task` (open tasks), `done`, `link`, `image`, `code`, `math`, `table`
 public struct SearchQuery: Equatable, Sendable {
+    /// Free-text words, matched as substrings (as prefixes in the persistent index).
     public var terms: [String] = []
+    /// Quoted phrases that must appear as written.
     public var phrases: [String] = []
+    /// Words from `-word` that must not appear in the title or text.
     public var excluded: [String] = []
+    /// Tags from `tag:` or `#tag`; a tag also matches its nested tags (`work` matches `work/q3`).
     public var tags: [String] = []
+    /// Substrings from `path:`, `in:`, or `folder:` that the relative path must contain.
     public var paths: [String] = []
+    /// Substrings from `title:` or `name:` that the title must contain.
     public var titles: [String] = []
+    /// Lowercased `has:` or `is:` content flags, such as `task`, `link`, or `table`.
     public var has: [String] = []
     /// Code-block languages (`lang:swift`): the note must contain a fenced block in each.
     public var languages: [String] = []
+    /// Earliest modification date allowed (inclusive).
     public var modifiedAfter: Date?
+    /// Modification dates must be earlier than this (exclusive).
     public var modifiedBefore: Date?
 
+    /// Whether the query has no terms, phrases, or filters.
     public var isEmpty: Bool {
         terms.isEmpty && phrases.isEmpty && excluded.isEmpty && tags.isEmpty && paths.isEmpty && titles.isEmpty && languages.isEmpty
             && has.isEmpty && modifiedAfter == nil && modifiedBefore == nil
@@ -26,6 +36,7 @@ public struct SearchQuery: Equatable, Sendable {
     /// Words and phrases that must appear in the text (used for ranking and snippets).
     public var textTerms: [String] { terms + phrases }
 
+    /// Parses search syntax; unknown `key:value` tokens and invalid dates become plain terms. Relative dates count from the start of today.
     public static func parse(_ input: String, now: Date = .now, calendar: Calendar = .current) -> SearchQuery {
         var query = SearchQuery()
         for token in tokenize(input) {
@@ -148,6 +159,7 @@ extension SearchDocument {
 /// Fuzzy matching for Quick Open and the command palette: the query's characters must appear in order;
 /// consecutive runs and word starts score higher.
 public enum FuzzyMatcher {
+    /// Score for `query` in `candidate` (higher is better), or nil unless its characters appear in order; an empty query scores 0.
     public static func score(_ query: String, in candidate: String) -> Int? {
         let needle = Array(SearchNormalizer.normalize(query).filter { !$0.isWhitespace })
         guard !needle.isEmpty else { return 0 }

@@ -2,8 +2,11 @@ import Foundation
 
 /// A text change for the editor to apply: replace `range` (UTF-16) with `replacement`, then select `selection`.
 public struct TextEdit: Equatable, Sendable {
+    /// UTF-16 range in the current text to replace.
     public let range: NSRange
+    /// Text that replaces `range`.
     public let replacement: String
+    /// Selection to set afterward, as a UTF-16 range in the updated text.
     public let selection: NSRange
 }
 
@@ -112,13 +115,16 @@ public enum EditorCommands {
         return TextEdit(range: lineRange, replacement: replacement, selection: newSelection)
     }
 
+    /// Whether `line` starts with a bullet, ordered, or task list marker followed by whitespace.
     public static func isListItem(_ line: String) -> Bool {
         listMarker?.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
     }
 
     // MARK: Line prefixes (headings, lists, quotes)
 
+    /// Block prefixes `toggleLinePrefix` can add or remove; raw values are the Markdown text.
     public enum LinePrefix: String, CaseIterable, Sendable {
+        /// Headings 1–3, bullet, numbered, and task list items, and block quotes.
         case heading1 = "# ", heading2 = "## ", heading3 = "### ", bullet = "- ", numbered = "1. ", task = "- [ ] ", quote = "> "
     }
 
@@ -183,12 +189,17 @@ public enum EditorCommands {
 
 /// Formats and edits GitHub-style pipe tables.
 public enum TableEditor {
+    /// A parsed pipe table; every row has as many cells as the header.
     public struct Table: Equatable, Sendable {
+        /// Header cells, trimmed.
         public var header: [String]
+        /// Delimiter cells, one per column, which carry the column alignment.
         public var alignments: [String]   // raw delimiter cells like ":--", ":-:", "--:", "---"
+        /// Body rows, padded or truncated to the header's width.
         public var rows: [[String]]
     }
 
+    /// Table edits: reformat, add a row below or a column after the caret, or delete the caret's row or column.
     public enum Change: Sendable { case format, addRowBelow, addColumnAfter, deleteRow, deleteColumn }
 
     /// The table around `location`, as a line range plus the caret's row (0 = header, 1 = delimiter) and column.
@@ -210,6 +221,7 @@ public enum TableEditor {
         return (NSRange(location: offsets[first], length: end - offsets[first]), current - first, column)
     }
 
+    /// Parses a pipe-table block, or returns nil if its second line is not a delimiter row. Rows are fit to the header's width.
     public static func parse(_ block: String) -> Table? {
         let lines = ProseScanner.lines(of: block).map(String.init)
         guard lines.count >= 2, isDelimiter(lines[1]) else { return nil }

@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Foundation
 import Observation
@@ -60,6 +61,10 @@ final class LibraryStore {
     var digits = Bidi.Digits(rawValue: UserDefaults.standard.string(forKey: "digits") ?? "") ?? .western {
         didSet { UserDefaults.standard.set(digits.rawValue, forKey: "digits"); applyRenderOptions() }
     }
+    /// Opt-in: show `https:` images in the preview (the only network use; off by default).
+    var remoteImages = UserDefaults.standard.bool(forKey: "preview.remoteImages") {
+        didSet { UserDefaults.standard.set(remoteImages, forKey: "preview.remoteImages"); applyRenderOptions() }
+    }
 
     // MARK: Writing goals and streaks
 
@@ -111,6 +116,7 @@ final class LibraryStore {
         options.customCSS = customCSS
         options.scripts = true
         options.digits = digits
+        options.remoteImages = remoteImages
         return options
     }
 
@@ -395,7 +401,11 @@ final class LibraryStore {
             // First refresh of a vault: reuse text from the persistent index for files that have not changed.
             var warmed = Set<URL>()
             if indexedPaths == nil, let searchIndex {
-                let rows = (try? await searchIndex.rows()) ?? [:]
+                let rows: [String: SearchIndexStore.Row]
+                do { rows = try await searchIndex.rows() } catch {
+                    Log.library.error("Search index unreadable, rebuilding: \(error.localizedDescription, privacy: .public)")
+                    rows = [:]
+                }
                 guard generation == refreshGeneration else { return }
                 indexedPaths = Set(rows.keys)
                 for file in result where noteCache[file.url] == nil {
@@ -823,7 +833,11 @@ final class LibraryStore {
         guard let root = activeVault?.url else { return LinkDoctor.Report() }
         var texts = contents
         for session in sessions { texts[session.id] = session.text }
-        let assets = (try? await fileService.listAssets(root)) ?? []
+        let assets: [String]
+        do { assets = try await fileService.listAssets(root) } catch {
+            Log.files.error("Could not list assets: \(error.localizedDescription, privacy: .public)")
+            assets = []
+        }
         let notes = files
         return await Task.detached(priority: .userInitiated) {
             LinkDoctor.scan(files: notes, texts: texts, assets: assets, root: root)
@@ -916,7 +930,10 @@ final class LibraryStore {
             isGitRepository = false; gitStates = [:]; return
         }
         isGitRepository = await GitService.isRepository(root)
-        gitStates = isGitRepository ? ((try? await GitService.status(root)) ?? [:]) : [:]
+        do { gitStates = isGitRepository ? try await GitService.status(root) : [:] } catch {
+            Log.git.error("git status failed: \(error.localizedDescription, privacy: .public)")
+            gitStates = [:]
+        }
     }
 
     func commitChanges() {
@@ -1134,6 +1151,8 @@ final class LibraryStore {
             let snapshot = try await fileService.read(url, root: vault.url)
             let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
             session.defaultDirection = defaultDirection
+            session.isWriteProtected = !FileManager.default.isWritableFile(atPath: url.path)
+                || !FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path)
             session.defaultGoal = defaultNoteGoal
             session.onWordsWritten = { [weak self] in self?.recordWords($0) }
             session.setNoteKeys(noteKeys)
@@ -1352,25 +1371,32 @@ final class LibraryStore {
         }
     }
 
-    /// Saves and closes every open note inside `folder`. Returns false if one could not be saved.
     /// Saves and locks an open note before its file is renamed, moved, or trashed.
     /// Returns false (and unlocks) if it could not be saved.
     private func prepareForFileChange(_ url: URL) async -> Bool {
         guard let session = sessions.first(where: { $0.id == url }) else { return true }
-        session.isReadOnly = true
+        session.isLocked = true
         if await session.flush() { return true }
-        session.isReadOnly = false
+        session.isLocked = false
         return false
     }
 
-    private func unlock(_ url: URL) { sessions.first { $0.id == url }?.isReadOnly = false }
+    /// Drops a note's recovery copy after it was saved and moved; failure only leaves a stale copy behind.
+    private func clearRecovery(_ url: URL) async {
+        do { try await recovery.clear(url) } catch {
+            Log.files.error("Recovery copy not cleared: \(error.localizedDescription, privacy: .public)")
+        }
+    }
 
+    private func unlock(_ url: URL) { sessions.first { $0.id == url }?.isLocked = false }
+
+    /// Saves and closes every open note inside `folder`. Returns nil if one could not be saved.
     private func closeSessions(inside folder: URL) async -> [URL]? {
         let prefix = folder.standardizedFileURL.path + "/"
         let inside = sessions.filter { $0.id.standardizedFileURL.path.hasPrefix(prefix) }
-        inside.forEach { $0.isReadOnly = true }
+        inside.forEach { $0.isLocked = true }
         for session in inside where !(await session.flush()) {
-            inside.forEach { $0.isReadOnly = false }
+            inside.forEach { $0.isLocked = false }
             errorMessage = String(localized: "Resolve “\(session.title)” before changing its folder.")
             return nil
         }
@@ -1393,7 +1419,7 @@ final class LibraryStore {
                 let newPrefix = destination.standardizedFileURL.path + "/"
                 for file in files where file.url.standardizedFileURL.path.hasPrefix(oldPrefix) {
                     let moved = URL(fileURLWithPath: newPrefix + file.url.standardizedFileURL.path.dropFirst(oldPrefix.count))
-                    try? await recovery.clear(file.url)
+                    await clearRecovery(file.url)
                     do { try await history.move(from: file.url, to: moved) }
                     catch { logger.error("History not moved: \(error.localizedDescription, privacy: .public)") }
                 }
@@ -1459,7 +1485,7 @@ final class LibraryStore {
             do {
                 let destination = try await fileService.rename(url, to: name, root: root)
                 try await history.move(from: url, to: destination)
-                try? await recovery.clear(url)
+                await clearRecovery(url)
                 sessions.removeAll { $0.id == url }
                 let item = record(url)
                 metadata.removeValue(forKey: url.path)
@@ -1766,7 +1792,7 @@ final class LibraryStore {
                 let destination = try await fileService.move(url, to: directory, root: root)
                 guard destination != url else { unlock(url); return }
                 try await history.move(from: url, to: destination)
-                try? await recovery.clear(url)
+                await clearRecovery(url)
                 sessions.removeAll { $0.id == url }
                 let item = record(url)
                 metadata.removeValue(forKey: url.path)

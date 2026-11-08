@@ -2,6 +2,7 @@ import Foundation
 
 /// Builds the text appended by quick capture: entries go under a `## YYYY-MM-DD` heading for the day.
 public enum Inbox {
+    /// Returns `existing` (or a new note titled `title`) with `entry` added as a timed bullet or open task under today's heading, keeping its line endings.
     public static func appending(_ entry: String, asTask: Bool, to existing: String?, date: Date = .now,
                                  calendar: Calendar = .current, title: String = "Inbox") -> String {
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)

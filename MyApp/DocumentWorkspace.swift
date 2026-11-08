@@ -54,6 +54,8 @@ struct DocumentWorkspace: View {
                 } label: {
                     Label(session.direction.rawValue.uppercased(), systemImage: session.direction.icon)
                         .font(.system(size: UIScale.shared.scaled(10), weight: .medium))
+                        .accessibilityLabel(Text("Writing direction"))
+                        .accessibilityValue(Text(session.direction.title))
                 }.menuStyle(.borderlessButton).fixedSize().help("Writing direction (⌘⇧D cycles)")
                 Menu {
                     ForEach(PreviewTheme.allCases, id: \.self) { theme in
@@ -65,7 +67,7 @@ struct DocumentWorkspace: View {
                     Divider()
                     Toggle("Line Numbers", isOn: $lineNumbers)
                     Toggle("Soft Wrap", isOn: $softWrap)
-                } label: { Image(systemName: "textformat.size") }.accessibilityLabel(Text("Appearance"))
+                } label: { Image(systemName: "textformat.size").accessibilityLabel(Text("Appearance")) }
                     .menuStyle(.borderlessButton).fixedSize().help("Appearance")
                 Button { store.toggleFavorite(session.id) } label: {
                     Image(systemName: store.favorites.contains(session.id.path) ? "star.fill" : "star")
@@ -83,7 +85,7 @@ struct DocumentWorkspace: View {
                     }.disabled(store.isExporting)
                     Button("Print…") { store.printNote() }
                     ShareLink(item: session.id) { Label("Share…", systemImage: "square.and.arrow.up") }
-                } label: { Image(systemName: "square.on.square") }.accessibilityLabel(Text("Copy as"))
+                } label: { Image(systemName: "square.on.square").accessibilityLabel(Text("Copy as")) }
                     .menuStyle(.borderlessButton).fixedSize().help("Copy as")
                 Button { PresentationController.present(session: session, theme: store.theme) } label: {
                     Image(systemName: "play.rectangle")
@@ -99,6 +101,22 @@ struct DocumentWorkspace: View {
 
             if session.conflict != nil {
                 ConflictBanner(session: session)
+            }
+            if session.mergeOverlaps > 0 {
+                HStack {
+                    Label("Merged. \(session.mergeOverlaps) overlapping edits are marked with <<<<<<< — keep the text you want and delete the markers.",
+                          systemImage: "arrow.triangle.merge").font(.caption)
+                    Spacer()
+                    Button("Done") { session.mergeOverlaps = 0 }
+                }.padding(10).background(.orange.opacity(0.1))
+            }
+            if session.isWriteProtected {
+                HStack {
+                    Label("This file is read-only, so it can’t be edited here.", systemImage: "lock")
+                        .font(.caption)
+                    Spacer()
+                    Button("Duplicate to Edit") { store.duplicate(session.id) }
+                }.padding(10).background(.secondary.opacity(0.1))
             }
             if session.recovered {
                 Label("Recovered unsaved writing. Review it, then save.", systemImage: "arrow.counterclockwise")
@@ -253,6 +271,8 @@ private struct ConflictBanner: View {
                 .font(.caption)
             Spacer()
             Button("Compare") { showComparison = true }
+            Button("Merge") { Task { session.mergeOverlaps = await session.mergeConflict() } }
+                .help("Combine both versions; overlapping edits are marked for you to choose")
             Button("Keep Mine") { Task { await session.resolveConflict(keepMine: true) } }
             Button("Use Disk Version") { Task { await session.resolveConflict(keepMine: false) } }
         }.padding(12).background(.orange.opacity(0.12))
@@ -279,8 +299,8 @@ private struct FormattingBar: View {
                 Button("Heading 1") { run(.prefix(.heading1)) }
                 Button("Heading 2") { run(.prefix(.heading2)) }
                 Button("Heading 3") { run(.prefix(.heading3)) }
-            } label: { Image(systemName: "textformat.size") }
-                .menuStyle(.borderlessButton).fixedSize().help("Heading").accessibilityLabel(Text("Heading"))
+            } label: { Image(systemName: "textformat.size").accessibilityLabel(Text("Heading")) }
+                .menuStyle(.borderlessButton).fixedSize().help("Heading")
             item("bold", "Bold (⌘B)", .bold)
             item("italic", "Italic (⌘I)", .italic)
             item("strikethrough", "Strikethrough (⇧⌘X)", .strikethrough)
@@ -303,8 +323,8 @@ private struct FormattingBar: View {
                 Button("Format Table") { run(.table(.format)) }
                 Button("Add Row Below") { run(.table(.addRowBelow)) }
                 Button("Add Column After") { run(.table(.addColumnAfter)) }
-            } label: { Image(systemName: "plus") }
-                .menuStyle(.borderlessButton).fixedSize().help("Insert").accessibilityLabel(Text("Insert"))
+            } label: { Image(systemName: "plus").accessibilityLabel(Text("Insert")) }
+                .menuStyle(.borderlessButton).fixedSize().help("Insert")
             Spacer()
         }
         .font(.system(size: UIScale.shared.scaled(12)))

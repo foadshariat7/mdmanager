@@ -1,15 +1,22 @@
 import Foundation
 
+/// A checkbox task found in a note.
 public struct TaskItem: Identifiable, Sendable, Equatable {
+    /// Note path and line, unique across the vault.
     public var id: String { "\(url.path)#\(line)" }
+    /// The note that contains the task.
     public let url: URL
     /// 1-based line in the full source.
     public let line: Int
     /// Task text with the due-date and priority markers removed.
     public let text: String
+    /// Whether the box is checked (`[x]` or `[X]`).
     public let done: Bool
+    /// Due date from a `📅`, `due:`, or `@` date marker, or nil.
     public let due: Date?
+    /// Whether the task is marked `!!`, `!high`, or `⏫`.
     public let highPriority: Bool
+    /// Number of whitespace characters before the list marker, for nesting.
     public let indent: Int
     /// Fingerprint of the source line, so a toggle can refuse to act if the line changed since it was read.
     public let lineHash: String
@@ -22,6 +29,7 @@ public enum TaskParser {
     static let duePattern = SafeRegex("(?:📅\\s?|\\bdue:\\s?|(?<![\\w@])@)(\\d{4}-\\d{2}-\\d{2})")
     static let priorityPattern = SafeRegex("(?:^|\\s)(?:!!|!high|⏫)(?=\\s|$)", options: .caseInsensitive)
 
+    /// Every task in `source` outside front matter and fenced code, in line order.
     public static func tasks(in source: String, url: URL, calendar: Calendar = .current) -> [TaskItem] {
         var result: [TaskItem] = []
         forEachTaskLine(in: source) { lineNumber, line, match in
@@ -66,6 +74,7 @@ public enum TaskParser {
         return String(format: "%08x", hash)
     }
 
+    /// Start of the `yyyy-MM-dd` day in `calendar`, or nil if `value` is not three dash-separated numbers.
     public static func parseDate(_ value: String, calendar: Calendar = .current) -> Date? {
         let parts = value.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }

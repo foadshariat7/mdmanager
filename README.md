@@ -94,5 +94,16 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Third-party components and lic
 
 ## Privacy
 
-No telemetry, no accounts, no network access (the sandbox blocks outgoing connections). Remote images are not
-loaded. Version history, search index, and settings live in the app's container on this Mac.
+No telemetry, no accounts. MarkVault never connects to the internet unless you turn on **Settings ▸ Privacy ▸ Show
+images from the web in previews** (off by default); then only `https` images inside your notes are fetched, without
+a referrer. Scripts and every other kind of remote content stay blocked either way. Version history, search index,
+and settings live in the app's container on this Mac.
+
+## Design decisions
+
+- **⌘K inserts a link** (the convention in Markdown editors); the command palette is **⇧⌘P**, and both can be
+  rebound in Settings ▸ Keyboard shortcuts.
+- **Conflicts:** if a note changes on disk while you have unsaved edits, you choose **Merge** (combine both;
+  overlapping edits are kept between `<<<<<<<` markers), **Keep Mine**, or **Use Disk Version**. Both versions are
+  always saved to Version History first.
+- **Read-only files** open for reading with a banner and a **Duplicate to Edit** button; nothing is written to them.

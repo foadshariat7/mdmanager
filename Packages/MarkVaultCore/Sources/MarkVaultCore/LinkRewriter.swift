@@ -1,7 +1,9 @@
 import Foundation
 
+/// The syntax a link was written in: `[[wiki]]` or `[text](path.md)`.
 public enum LinkKind: Sendable { case wiki, markdown }
 
+/// Rewrites note links in place, preserving labels, anchors, and line endings.
 public enum LinkRewriter {
     /// Rewrites link targets in prose (not code, not front matter). `transform` receives the target
     /// without its `#anchor` (percent-decoded for Markdown links) and returns a replacement, or nil to keep it.
@@ -77,11 +79,13 @@ public enum LinkRewriter {
 
 /// Precomputed lookups so resolving a link is O(1) instead of a scan of every note.
 public struct LinkIndex: Sendable {
+    /// The vault root that vault-relative paths are resolved against.
     public let root: URL
     private let byStandardPath: [String: URL]
     private let byRelativeKey: [String: URL]
     private let byTitleKey: [String: [URL]]
 
+    /// Builds lookups by absolute path, vault-relative path, and title for `files`; the first file wins for a duplicate path.
     public init(files: [VaultFile], root: URL) {
         self.root = root
         var paths: [String: URL] = [:], relative: [String: URL] = [:], titles: [String: [URL]] = [:]
@@ -114,7 +118,9 @@ public struct LinkIndex: Sendable {
     }
 }
 
+/// One-off link resolution without keeping an index.
 public enum LinkResolver {
+    /// Resolves `target` from `source` like `LinkIndex.resolve`, building a fresh index; use `LinkIndex` for many lookups.
     public static func resolve(_ target: String, from source: URL, files: [VaultFile], root: URL) -> URL? {
         LinkIndex(files: files, root: root).resolve(target, from: source)
     }
@@ -122,7 +128,9 @@ public enum LinkResolver {
 
 /// Everything needed to fix links after notes move, built once and applied to each note.
 public struct LinkUpdatePlan: Sendable {
+    /// New URL by old URL for every note that moved.
     public let moves: [URL: URL]
+    /// The vault root.
     public let root: URL
     private let index: LinkIndex
     private let titleCounts: [String: Int]
@@ -140,6 +148,7 @@ public struct LinkUpdatePlan: Sendable {
         titleCounts = counts
     }
 
+    /// Rewrites links in `text`, the note formerly at `oldSource`, to follow moved notes; returns `text` unchanged when nothing applies.
     public func updatedText(_ text: String, oldSource: URL) -> String {
         let newSource = moves[oldSource] ?? oldSource
         return LinkRewriter.retarget(in: text) { target, kind in
@@ -165,6 +174,7 @@ public struct LinkUpdatePlan: Sendable {
 }
 
 extension LinkRewriter {
+    /// Builds a `LinkUpdatePlan` and applies it to one note; build the plan once when updating many notes.
     public static func updatedText(_ text: String, oldSource: URL, moves: [URL: URL], files: [VaultFile], root: URL) -> String {
         LinkUpdatePlan(moves: moves, files: files, root: root).updatedText(text, oldSource: oldSource)
     }

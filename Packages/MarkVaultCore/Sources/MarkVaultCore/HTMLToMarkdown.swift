@@ -3,6 +3,7 @@ import Foundation
 /// Converts pasted HTML (from browsers, Mail, Pages, Notion…) into clean Markdown.
 /// Unknown tags keep their text; scripts, styles, and comments are dropped.
 public enum HTMLToMarkdown {
+    /// Converts an HTML fragment to Markdown; if it cannot be parsed, returns the text with tags stripped.
     public static func convert(_ html: String) -> String {
         let wrapped = "<html><body>\(html)</body></html>"
         guard let document = try? XMLDocument(xmlString: wrapped, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever]),
@@ -182,10 +183,15 @@ public enum HTMLToMarkdown {
 
 /// Find and replace with plain text or regular expressions, case and whole-word options.
 public struct FindQuery: Sendable, Equatable {
+    /// The search text, or the pattern when `regex` is on.
     public var text: String
+    /// Treats `text` as a regular expression instead of literal text.
     public var regex = false
+    /// Matches letter case exactly.
     public var caseSensitive = false
+    /// Matches only where no letter, digit, or underscore touches either end.
     public var wholeWord = false
+    /// Creates a query; options default to literal, case-insensitive, partial-word matching.
     public init(_ text: String, regex: Bool = false, caseSensitive: Bool = false, wholeWord: Bool = false) {
         self.text = text; self.regex = regex; self.caseSensitive = caseSensitive; self.wholeWord = wholeWord
     }
@@ -203,20 +209,29 @@ public struct FindQuery: Sendable, Equatable {
     }
 }
 
+/// Why a find query cannot run.
 public enum FindError: Error, Equatable, Sendable {
+    /// The search text is empty.
     case empty
+    /// The regular expression does not compile; the payload is the system's error message.
     case invalidPattern(String)
 }
 
+/// One match of a find query.
 public struct FindMatch: Sendable, Equatable, Identifiable {
+    /// Line and location, unique within one search.
     public var id: String { "\(line):\(range.location)" }
+    /// UTF-16 range of the match in the whole text.
     public let range: NSRange
+    /// 1-based line number of the match.
     public let line: Int
     /// The whole line, for showing context.
     public let lineText: String
 }
 
+/// Finds and replaces `FindQuery` matches in a note's text.
 public enum FindReplace {
+    /// Non-empty matches in document order, at most `limit`, with line numbers and line text; fails for an invalid query.
     public static func matches(in text: String, query: FindQuery, limit: Int = 10_000) -> Result<[FindMatch], FindError> {
         query.expression().map { expression in
             let ns = text as NSString

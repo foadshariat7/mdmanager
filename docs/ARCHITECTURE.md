@@ -34,13 +34,19 @@ does I/O, UI, and platform integration. Data-changing logic is pure and covered 
 
 ## Safety
 
-- Saves re-read the file inside an `NSFileCoordinator` write and refuse if it changed on disk (conflict UI
-  offers Keep Mine / Use Disk Version, both preserved in history).
+- Saves re-read the file inside an `NSFileCoordinator` write and refuse if it changed on disk. The conflict UI
+  offers Merge (line-based three-way merge, `ThreeWayMerge`), Keep Mine, and Use Disk Version; both versions are
+  preserved in history first.
+- Files without write permission (or in a read-only folder) open read-only; edits and saves are blocked.
+- Large notes stay responsive while typing: only edited lines are re-coloured (full pass after a pause), and word
+  counts run off the main thread.
 - Unsaved text is mirrored to recovery storage until saved; quit never discards it.
 - Every rewrite of another note (link updates, replace, task toggles, doctor fixes) saves a version first and
   verifies the text it is changing (line fingerprints for tasks).
 - Line endings and BOMs are preserved; invalid UTF-8 is refused, never rewritten.
 - The preview runs only bundled scripts under a strict CSP; note HTML is escaped; links to other schemes are inert.
+  Remote images are blocked unless the user opts in (then `https:` images only, no referrer).
+- Non-fatal failures are logged with `os.Logger` (subsystem `MarkVault`).
 - Rendering runs on a large-stack thread with nesting capped, so hostile files cannot crash the app.
 
 ## Third-party components (bundled, offline)

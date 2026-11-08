@@ -260,8 +260,11 @@ struct MarkVaultApp: App {
                     Text("Notes in the templates folder appear in New from Template. A template named “Daily” shapes daily notes. Placeholders: {{title}} {{date}} {{time}} {{weekday}} {{clipboard}}")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Your notes stay on your Mac. Remote preview content is blocked.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Section("Privacy") {
+                    Toggle("Show images from the web in previews", isOn: $store.remoteImages)
+                    Text("Off by default. When on, https images in your notes are downloaded by the preview; nothing else ever leaves your Mac. Scripts and other remote content stay blocked.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }.formStyle(.grouped).frame(width: 520, height: 680)
         }
     }

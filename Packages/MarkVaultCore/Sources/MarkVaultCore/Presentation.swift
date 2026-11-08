@@ -4,6 +4,7 @@ import Foundation
 /// Slides are separated by a `---` line that follows a blank line (so setext headings are not split).
 /// Without separators, each `#` or `##` heading starts a slide. Fenced code is never split.
 public enum Presentation {
+    /// Slide Markdown with front matter removed, each trimmed; always returns at least one, possibly empty, slide.
     public static func slides(from source: String) -> [String] {
         let lines = ProseScanner.lines(of: FrontMatter(source).body).map(String.init)
         var fences = FenceTracker()
@@ -43,7 +44,9 @@ public enum Presentation {
 extension Presentation {
     /// A slide's visible Markdown and its speaker notes.
     public struct Slide: Sendable, Equatable {
+        /// Markdown shown on the slide.
         public let content: String
+        /// Speaker notes, or empty when the slide has none.
         public let notes: String
     }
 

@@ -3,6 +3,7 @@ import Foundation
 /// Fills `{{title}}`, `{{date}}`, `{{time}}`, `{{weekday}}`, and `{{clipboard}}` in note templates.
 /// Dates are ISO (`2026-11-08`) so they sort and link well in any language.
 public enum TemplateEngine {
+    /// Replaces `{{key}}` and `{{ key }}` placeholders; `{{date}}` is an ISO Gregorian date and `{{weekday}}` uses `locale`. Unknown placeholders stay.
     public static func expand(_ template: String, title: String, date: Date = .now, clipboard: String = "",
                               calendar: Calendar = .current, locale: Locale = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
@@ -27,7 +28,9 @@ public enum TemplateEngine {
     }
 }
 
+/// Names and default content for daily notes.
 public enum DailyNote {
+    /// Template for a new daily note: a date heading, the weekday, and empty Tasks and Notes sections.
     public static let defaultTemplate = "# {{date}}\n\n{{weekday}}\n\n## Tasks\n\n- [ ] \n\n## Notes\n\n"
 
     /// `2026-11-08`, always in the Gregorian calendar so names sort and match across locales.
@@ -39,6 +42,7 @@ public enum DailyNote {
     }
 }
 
+/// Suggestions for `[[` link autocompletion.
 public enum NoteCompletion {
     /// Note titles matching what was typed after `[[`: prefix matches first, then other matches, then alphabetical.
     public static func matches(_ partial: String, titles: [String], limit: Int = 30) -> [String] {

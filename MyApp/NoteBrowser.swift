@@ -51,6 +51,9 @@ struct NoteBrowser: View {
                         Text(store.searchHits == nil ? store.sortOrder.title.uppercased() : String(localized: "BEST MATCH"))
                         Image(systemName: "chevron.down").font(.system(size: UIScale.shared.scaled(7), weight: .bold))
                     }.font(.system(size: UIScale.shared.scaled(9), weight: .medium)).tracking(0.8)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Sort notes"))
+                        .accessibilityValue(Text(store.searchHits == nil ? store.sortOrder.title : String(localized: "BEST MATCH")))
                 }.menuStyle(.borderlessButton).fixedSize().help("Sort notes")
                 Spacer()
                 Picker("Layout", selection: $layout) {
