@@ -89,9 +89,9 @@ struct CommandPalette: View {
             }.listStyle(.plain)
             HStack {
                 Text(filesOnly ? "YOUR NOTES, ONE KEYSTROKE AWAY" : "A SHORTCUT TO EVERYTHING")
-                    .font(.system(size: 9, weight: .medium)).tracking(1)
+                    .font(.system(size: UIScale.shared.scaled(9), weight: .medium)).tracking(1)
                 Spacer()
-                Text("↑ ↓ to navigate   ↩ to open").font(.system(size: 10))
+                Text("↑ ↓ to navigate   ↩ to open").font(.system(size: UIScale.shared.scaled(10)))
             }.foregroundStyle(.tertiary).padding(15)
         }
         .frame(width: 550, height: 420)

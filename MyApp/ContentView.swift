@@ -4,6 +4,8 @@ import CoreSpotlight
 struct ContentView: View {
     @Bindable var store: LibraryStore
     @State private var visibility: NavigationSplitViewVisibility = .all
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("onboarded") private var onboarded = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
@@ -51,7 +53,7 @@ struct ContentView: View {
                     .help("Toggle library sidebar")
             }
             ToolbarItem(placement: .principal) {
-                Text("MarkVault").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                Text("MarkVault").font(.system(size: UIScale.shared.scaled(12), weight: .medium)).foregroundStyle(.secondary)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: store.chooseVault) { Label("Open Vault", systemImage: "folder.badge.plus") }
@@ -85,6 +87,9 @@ struct ContentView: View {
         .sheet(isPresented: $store.showPalette) { CommandPalette(store: store, filesOnly: false) }
         .sheet(isPresented: $store.quickOpen) { CommandPalette(store: store, filesOnly: true) }
         .sheet(isPresented: $store.showShortcuts) { ShortcutGuide() }
+        .sheet(isPresented: Binding(get: { !onboarded }, set: { if !$0 { onboarded = true } })) {
+            OnboardingView(store: store) { onboarded = true }
+        }
         .sheet(isPresented: $store.showFindReplace) { FindReplaceView(store: store) }
         .sheet(isPresented: $store.showGraph) { GraphView(store: store) }
         .sheet(isPresented: $store.showProperties) { PropertiesView(store: store) }
@@ -104,7 +109,7 @@ struct ContentView: View {
         }
         .task { await store.start() }
         .onChange(of: store.isDistractionFree) { _, hidden in
-            withAnimation(.easeInOut(duration: 0.2)) { visibility = hidden ? .detailOnly : .all }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { visibility = hidden ? .detailOnly : .all }
         }
     }
 }
@@ -125,21 +130,63 @@ extension ContentView {
 
 struct ShortcutGuide: View {
     @Environment(\.dismiss) private var dismiss
-    private let shortcuts: [(LocalizedStringKey, String)] = [
-        ("New note", "⌘N"), ("New folder", "⌘⇧N"), ("Open vault", "⌘O"), ("Save", "⌘S"),
-        ("Quick Open", "⌘P"), ("Command palette", "⌘⇧P"),
-        ("Bold", "⌘B"), ("Italic", "⌘I"), ("Inline code", "⌘⇧C"), ("Insert link", "⌘K"), ("Link to note", "⌘⇧K"), ("Insert block", "/"), ("Nest list item", "⇥ / ⇧⇥"),
-        ("Find in editor", "⌘F"), ("Find & replace in vault", "⌥⌘F"), ("Graph", "⌥⌘G"), ("Cycle direction", "⌘⇧D"),
-        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Print", "⌃⌘P"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
+    /// Shortcuts that are not customizable.
+    private let fixed: [(LocalizedStringKey, String)] = [
+        ("Save", "⌘S"), ("Find in editor", "⌘F"), ("Insert block", "/"), ("Nest list item", "⇥ / ⇧⇥"),
+        ("Quick capture", "⌃⌥Space"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"),
+        ("Editor / Live / Split / Preview", "⌥⌘1–4"), ("Keyboard shortcuts", "⌘/"),
     ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             Label("Keep your hands on the keys", systemImage: "command").font(.title2.bold())
-            Text("A few shortcuts for a quieter workflow.").foregroundStyle(.secondary)
-            ForEach(shortcuts, id: \.1) { item in
-                HStack { Text(item.0); Spacer(); Text(item.1).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
+            Text("Change any of these in Settings ▸ Keyboard shortcuts.").foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Shortcuts.Command.allCases) { command in
+                        let value = Shortcuts.shared.value(command)
+                        if !value.isEmpty { row(Text(command.title), Shortcuts.display(value)) }
+                    }
+                    Divider()
+                    ForEach(fixed, id: \.1) { item in row(Text(item.0), item.1) }
+                }
             }
             Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).frame(maxWidth: .infinity, alignment: .trailing)
-        }.padding(30).frame(width: 430)
+        }.padding(30).frame(width: 440, height: 560)
+    }
+
+    private func row(_ title: Text, _ keys: String) -> some View {
+        HStack { title; Spacer(); Text(keys).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary) }
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// First run, under 30 seconds: pick a folder of Markdown files or explore the sample notes.
+struct OnboardingView: View {
+    @Bindable var store: LibraryStore
+    let finish: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 48)).foregroundStyle(VaultStyle.accent)
+                .accessibilityHidden(true)
+            Text("Welcome to MarkVault").font(.largeTitle.bold())
+            Text("Your notes stay as plain Markdown files in folders you choose. Nothing leaves your Mac.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Write in English, فارسی, العربية, or עברית — direction is automatic", systemImage: "character.bubble")
+                Label("Link notes with [[double brackets]] and see the connections", systemImage: "point.3.connected.trianglepath.dotted")
+                Label("⌘⇧P for every command, ⌘P to find any note", systemImage: "command")
+            }.font(.callout)
+            HStack(spacing: 12) {
+                Button("Explore the Sample Notes") { finish() }
+                Button("Open a Folder…") {
+                    finish()
+                    store.chooseVault()
+                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }.padding(.top, 6)
+        }
+        .padding(36)
+        .frame(width: 560)
     }
 }

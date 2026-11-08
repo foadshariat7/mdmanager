@@ -91,7 +91,7 @@ struct PropertiesView: View {
         } label: {
             HStack(spacing: 4) {
                 Text(title).font(.caption.bold())
-                if sortKey == key { Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold)) }
+                if sortKey == key { Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: UIScale.shared.scaled(8), weight: .bold)) }
             }.frame(width: width - 16, alignment: .leading)
         }
         .buttonStyle(.plain).padding(.horizontal, 8)
@@ -116,7 +116,7 @@ private struct PropertyCell: View {
     var body: some View {
         TextField("", text: $draft)
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .font(.system(size: UIScale.shared.scaled(12)))
             .padding(.horizontal, 8)
             .onSubmit { if draft != value { commit(draft) } }
             .onAppear { draft = value }

@@ -26,7 +26,7 @@ struct QuickCaptureView: View {
             }
             TextField(asTask ? "Something to do…" : "What’s on your mind?", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.system(size: UIScale.shared.scaled(14)))
                 .lineLimit(3...8)
                 .padding(10)
                 .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))

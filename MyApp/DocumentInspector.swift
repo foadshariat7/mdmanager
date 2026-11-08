@@ -15,12 +15,12 @@ struct DocumentInspector: View {
                     HStack(spacing: 3) {
                         Text("Links")
                         let count = store.backlinks[session.id]?.count ?? 0
-                        if count > 0 { Text("\(count)").font(.system(size: 9)).foregroundStyle(VaultStyle.accent) }
+                        if count > 0 { Text("\(count)").font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(VaultStyle.accent) }
                     }.foregroundStyle(tab == .links ? .primary : .secondary)
                 }
                 Button { tab = .details } label: { Text("Details").foregroundStyle(tab == .details ? .primary : .secondary) }
                 Spacer()
-            }.font(.system(size: 11, weight: .medium)).buttonStyle(.plain).padding(18)
+            }.font(.system(size: UIScale.shared.scaled(11), weight: .medium)).buttonStyle(.plain).padding(18)
             Divider().opacity(0.5)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
@@ -28,7 +28,7 @@ struct DocumentInspector: View {
                         LinksPanel(store: store, session: session)
                     } else if metadata {
                         let matter = FrontMatter(session.text)
-                        Text("FRONT MATTER").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("FRONT MATTER").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                             .padding(.bottom, 12)
                         if matter.fields.isEmpty {
                             Text("No properties yet. Add one below; it is saved in a YAML block at the top of the note.")
@@ -48,15 +48,15 @@ struct DocumentInspector: View {
                             .controlSize(.small).padding(.top, 4)
                             .help("A table of properties across every note")
                         Divider().padding(.vertical, 8)
-                        Text("DIRECTION").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("DIRECTION").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                         Picker("Direction", selection: Binding(get: { session.direction }, set: { session.setDirection($0) })) {
                             Text("Automatic").tag(TextDirection.auto)
                             Text("Left to right").tag(TextDirection.ltr)
                             Text("Right to left").tag(TextDirection.rtl)
                         }.labelsHidden().padding(.top, 7)
-                        Text("Saved in your note’s front matter.").font(.system(size: 10)).foregroundStyle(.tertiary)
+                        Text("Saved in your note’s front matter.").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.tertiary)
                     } else {
-                        Text("ON THIS PAGE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("ON THIS PAGE").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                             .padding(.bottom, 12)
                         ForEach(session.rendered?.headings ?? []) { heading in
                             Button {
@@ -84,8 +84,8 @@ struct DocumentInspector: View {
             }
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "leaf").font(.system(size: 18)).foregroundStyle(VaultStyle.accent.opacity(0.6))
-                Text("One thought at a time.").font(.system(size: 10)).foregroundStyle(.tertiary)
+                Image(systemName: "leaf").font(.system(size: UIScale.shared.scaled(18))).foregroundStyle(VaultStyle.accent.opacity(0.6))
+                Text("One thought at a time.").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.tertiary)
             }.padding(22)
         }.background(.primary.opacity(0.015))
     }
@@ -106,7 +106,7 @@ private struct LinksPanel: View {
         let backlinks = store.backlinks[session.id] ?? []
         let outgoing = WikiLinks.links(in: session.text)
         VStack(alignment: .leading, spacing: 4) {
-            Text("LINKED FROM").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            Text("LINKED FROM").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                 .padding(.bottom, 8)
             if backlinks.isEmpty {
                 Text("No other note links here yet. Link to this note with [[\(session.title)]].")
@@ -116,14 +116,14 @@ private struct LinksPanel: View {
                 Button { Task { await store.open(link.source.url, line: link.line) } } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(link.source.title, systemImage: "arrow.turn.down.right")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(VaultStyle.accent)
-                        Text(link.context).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(3)
+                            .font(.system(size: UIScale.shared.scaled(11), weight: .medium)).foregroundStyle(VaultStyle.accent)
+                        Text(link.context).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary).lineLimit(3)
                             .multilineTextAlignment(.leading)
                     }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Open \(link.source.relativePath) at line \(link.line)")
             }
             Divider().padding(.vertical, 12)
-            Text("UNLINKED MENTIONS").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            Text("UNLINKED MENTIONS").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                 .padding(.bottom, 8)
             if mentions.isEmpty {
                 Text(searchedMentions ? "No other note mentions “\(session.title)” without linking it." : "Looking for mentions…")
@@ -133,8 +133,8 @@ private struct LinksPanel: View {
                 HStack(alignment: .top, spacing: 6) {
                     Button { Task { await store.open(item.file.url, line: item.mention.line) } } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(item.file.title).font(.system(size: 11, weight: .medium))
-                            Text(item.mention.context).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(item.file.title).font(.system(size: UIScale.shared.scaled(11), weight: .medium))
+                            Text(item.mention.context).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary).lineLimit(2)
                                 .multilineTextAlignment(.leading)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -147,7 +147,7 @@ private struct LinksPanel: View {
                 }.padding(.vertical, 4)
             }
             Divider().padding(.vertical, 12)
-            Text("IN THIS NOTE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            Text("IN THIS NOTE").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                 .padding(.bottom, 8)
             if outgoing.isEmpty {
                 Text("Type [[ and a note name to link to it.").font(.caption).foregroundStyle(.secondary)
@@ -165,7 +165,7 @@ private struct LinksPanel: View {
                             .foregroundStyle(destination == nil ? .orange : VaultStyle.accent)
                         Text(link.alias ?? link.target).lineLimit(1)
                         Spacer(minLength: 0)
-                    }.font(.system(size: 11)).foregroundStyle(destination == nil ? .secondary : .primary)
+                    }.font(.system(size: UIScale.shared.scaled(11))).foregroundStyle(destination == nil ? .secondary : .primary)
                         .padding(.vertical, 4).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(destination == nil ? "Not created yet. Click to create it." : "Open note")
             }
@@ -186,14 +186,14 @@ private struct PropertyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(key).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(key).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                 Spacer()
                 Button(action: remove) { Image(systemName: "minus.circle") }
                     .buttonStyle(.plain).foregroundStyle(.tertiary)
                     .help("Remove \(key)").accessibilityLabel(Text("Remove \(key)"))
             }
             TextField(key, text: $draft)
-                .textFieldStyle(.roundedBorder).font(.system(size: 11))
+                .textFieldStyle(.roundedBorder).font(.system(size: UIScale.shared.scaled(11)))
                 .onSubmit { if draft != value { commit(draft) } }
                 .accessibilityLabel(Text(key))
         }
@@ -210,9 +210,9 @@ private struct NewPropertyRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("ADD PROPERTY").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
-            TextField("Name (e.g. status)", text: $key).textFieldStyle(.roundedBorder).font(.system(size: 11))
-            TextField("Value", text: $value).textFieldStyle(.roundedBorder).font(.system(size: 11))
+            Text("ADD PROPERTY").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            TextField("Name (e.g. status)", text: $key).textFieldStyle(.roundedBorder).font(.system(size: UIScale.shared.scaled(11)))
+            TextField("Value", text: $value).textFieldStyle(.roundedBorder).font(.system(size: UIScale.shared.scaled(11)))
                 .onSubmit(submit)
             Button("Add", action: submit).controlSize(.small).disabled(cleanKey.isEmpty)
         }.padding(.top, 4)

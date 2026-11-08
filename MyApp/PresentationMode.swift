@@ -171,7 +171,7 @@ private struct SlideShowView: View {
                     .help("Presenter view with notes").accessibilityLabel(Text("Presenter view"))
                 Button("Exit", action: close)
             }
-            .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            .buttonStyle(.plain).font(.system(size: UIScale.shared.scaled(12), weight: .medium)).foregroundStyle(.secondary)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.regularMaterial, in: Capsule())
             .padding(.bottom, 22)
@@ -222,7 +222,7 @@ private struct PresenterView: View {
                 Text("NOTES").font(.caption.bold()).foregroundStyle(.secondary)
                 ScrollView {
                     Text(state.notes.isEmpty ? String(localized: "No notes for this slide. Add a line starting with “Note:” at the end of the slide.") : state.notes)
-                        .font(.system(size: 20))
+                        .font(.system(size: UIScale.shared.scaled(20)))
                         .foregroundStyle(state.notes.isEmpty ? .secondary : .primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)

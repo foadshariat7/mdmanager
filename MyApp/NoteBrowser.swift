@@ -11,20 +11,20 @@ struct NoteBrowser: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(store.activeCollection?.name ?? store.tagFilter.map { "#\($0)" } ?? store.folderFilter?.components(separatedBy: "/").last ?? store.section.title)
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .font(.system(size: UIScale.shared.scaled(22), weight: .semibold, design: .rounded))
                     Text(store.searchHits == nil ? "\(store.visibleFiles.count) notes · a little room to think"
                                                  : "\(store.visibleFiles.count) results for “\(store.query)”")
-                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                        .font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil").font(.system(size: 16)) }.accessibilityLabel(Text("New Note"))
+                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil").font(.system(size: UIScale.shared.scaled(16))) }.accessibilityLabel(Text("New Note"))
                     .buttonStyle(.plain).foregroundStyle(VaultStyle.accent).help("New note (⌘N)")
             }.padding(.horizontal, 20).padding(.top, 27).padding(.bottom, 20)
 
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                 TextField("Search your notes", text: $store.query)
-                    .textFieldStyle(.plain).font(.system(size: 12))
+                    .textFieldStyle(.plain).font(.system(size: UIScale.shared.scaled(12)))
                     .help("Filters: tag:work  path:projects  modified:7d  has:task  title:plan  \"exact phrase\"  -exclude")
                 if store.isSearching { ProgressView().controlSize(.mini) }
                 if !store.query.isEmpty && store.activeCollection == nil {
@@ -49,8 +49,8 @@ struct NoteBrowser: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(store.searchHits == nil ? store.sortOrder.title.uppercased() : String(localized: "BEST MATCH"))
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    }.font(.system(size: 9, weight: .medium)).tracking(0.8)
+                        Image(systemName: "chevron.down").font(.system(size: UIScale.shared.scaled(7), weight: .bold))
+                    }.font(.system(size: UIScale.shared.scaled(9), weight: .medium)).tracking(0.8)
                 }.menuStyle(.borderlessButton).fixedSize().help("Sort notes")
                 Spacer()
                 Picker("Layout", selection: $layout) {
@@ -118,11 +118,11 @@ struct NoteBrowser: View {
             HStack {
                 Circle().fill(VaultStyle.accent.opacity(0.6)).frame(width: 5, height: 5)
                 Text(store.isLoading ? "Updating library…" : "Everything stays on your Mac")
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.secondary)
                 if store.isGitRepository {
                     Button { store.commitChanges() } label: {
                         Label(store.gitChangeCount == 0 ? "Git: clean" : "Commit \(store.gitChangeCount)", systemImage: "arrow.triangle.branch")
-                            .font(.system(size: 9))
+                            .font(.system(size: UIScale.shared.scaled(9)))
                     }
                     .buttonStyle(.plain).foregroundStyle(store.gitChangeCount == 0 ? Color.secondary : VaultStyle.accent)
                     .disabled(store.gitChangeCount == 0)
@@ -130,13 +130,27 @@ struct NoteBrowser: View {
                 }
                 if !store.largeFiles.isEmpty {
                     Text("· \(store.largeFiles.count) large notes not searchable")
-                        .font(.system(size: 9)).foregroundStyle(.orange)
+                        .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.orange)
                         .help(store.largeFiles.map(\.lastPathComponent).joined(separator: "\n") + "\n\nNotes over 8 MB open normally but are left out of search, tags, links, and tasks.")
                 }
                 Spacer()
             }.padding(.horizontal, 20).padding(.vertical, 14)
         }
         .background(Color(nsColor: .controlBackgroundColor))
+        // Arrow keys move through the list; Return opens (full keyboard navigation).
+        .focusable()
+        .onMoveCommand { direction in
+            let notes = store.visibleFiles
+            guard !notes.isEmpty else { return }
+            let current = notes.firstIndex { $0.url == store.selectedURL }
+            let next: Int
+            switch direction {
+            case .down: next = min((current ?? -1) + 1, notes.count - 1)
+            case .up: next = max((current ?? notes.count) - 1, 0)
+            default: return
+            }
+            open(notes[next])
+        }
         // Drop files, images, PDFs, or web links here to make notes from them.
         .dropDestination(for: URL.self) { urls, _ in
             let outside = urls.filter { url in !store.files.contains { $0.url == url } }
@@ -218,11 +232,11 @@ private struct NoteRow: View {
                     .frame(width: 3)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(selected ? VaultStyle.accent : .secondary)
-                        Text(file.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "doc.text").font(.system(size: UIScale.shared.scaled(11))).foregroundStyle(selected ? VaultStyle.accent : .secondary)
+                        Text(file.title).font(.system(size: UIScale.shared.scaled(12), weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         if let git {
-                            Text(git.rawValue).font(.system(size: 8, weight: .bold, design: .monospaced))
+                            Text(git.rawValue).font(.system(size: UIScale.shared.scaled(8), weight: .bold, design: .monospaced))
                                 .foregroundStyle(git == .untracked ? .green : git == .conflicted ? .red : .orange)
                                 .help(git == .untracked ? "New, not in Git yet" : git == .conflicted ? "Merge conflict" : "Changed since the last commit")
                                 .accessibilityLabel(Text(git == .untracked ? "Not in Git" : "Changed in Git"))
@@ -230,19 +244,19 @@ private struct NoteRow: View {
                         if let label {
                             Circle().fill(label.color).frame(width: 7, height: 7).accessibilityLabel(Text(label.title))
                         }
-                        if favorite { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.orange) }
+                        if favorite { Image(systemName: "star.fill").font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.orange) }
                     }
                     if let hit, !hit.snippet.isEmpty {
-                        Text(highlightedSnippet).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(highlightedSnippet).font(.system(size: UIScale.shared.scaled(10.5))).foregroundStyle(.secondary).lineLimit(2)
                         Text(hit.count == 1 ? "1 match · \(file.relativePath)" : "\(hit.count) matches · \(file.relativePath)")
-                            .font(.system(size: 9)).foregroundStyle(.tertiary).lineLimit(1)
+                            .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.tertiary).lineLimit(1)
                     } else {
-                        Text(file.relativePath).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(file.relativePath).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if !tags.isEmpty {
                         HStack(spacing: 5) {
                             ForEach(Array(tags.prefix(2)), id: \.self) { tag in
-                                Text("#" + tag).font(.system(size: 9))
+                                Text("#" + tag).font(.system(size: UIScale.shared.scaled(9)))
                                     .foregroundStyle(VaultStyle.accent).padding(.horizontal, 6).padding(.vertical, 3)
                                     .background(VaultStyle.softAccent, in: Capsule())
                             }
@@ -252,7 +266,7 @@ private struct NoteRow: View {
                         Text(file.modified, format: .dateTime.month(.abbreviated).day())
                         Spacer()
                         Text(file.size.formatted(.byteCount(style: .file)))
-                    }.font(.system(size: 9)).foregroundStyle(.tertiary)
+                    }.font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.tertiary)
                 }.padding(.vertical, card ? 16 : 12).padding(.trailing, 10)
             }
             .padding(.leading, 5)

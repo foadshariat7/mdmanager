@@ -45,9 +45,9 @@ struct HistoryView: View {
                                         Rectangle().fill(.quaternary).frame(width: 1.5)
                                     }
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(version.date, format: .dateTime.hour().minute()).font(.system(size: 12, weight: .medium))
-                                        Text(version.reasonTitle).font(.system(size: 10)).foregroundStyle(.secondary)
-                                        Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: 9)).foregroundStyle(.tertiary)
+                                        Text(version.date, format: .dateTime.hour().minute()).font(.system(size: UIScale.shared.scaled(12), weight: .medium))
+                                        Text(version.reasonTitle).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
+                                        Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.tertiary)
                                     }
                                 }.padding(.vertical, 2).tag(version.id)
                             }
@@ -156,7 +156,7 @@ private struct DiffList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: UIScale.shared.scaled(12), design: .monospaced))
                 .padding(.horizontal, 14).padding(.vertical, 2)
                 .background(line.kind == .added ? Color.green.opacity(0.10) : line.kind == .removed ? Color.red.opacity(0.10) : .clear)
             }
@@ -186,7 +186,7 @@ private struct SideBySideDiff: View {
 
     private func cell(_ line: LineDiff.Line?, changed: Bool, color: Color) -> some View {
         Text(line.map { $0.text.isEmpty ? " " : $0.text } ?? " ")
-            .font(.system(size: 12, design: .monospaced))
+            .font(.system(size: UIScale.shared.scaled(12), design: .monospaced))
             .foregroundStyle(changed ? .primary : .secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 2)

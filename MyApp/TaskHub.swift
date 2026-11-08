@@ -67,16 +67,16 @@ struct TaskHub: View {
         let openCount = store.allTasks.filter { !$0.done }.count
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Tasks").font(.system(size: 22, weight: .semibold, design: .rounded))
+                Text("Tasks").font(.system(size: UIScale.shared.scaled(22), weight: .semibold, design: .rounded))
                 Text(openCount == 1 ? "1 open task across your vault" : "\(openCount) open tasks across your vault")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 27).padding(.bottom, 16)
 
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField("Filter tasks", text: $query).textFieldStyle(.plain).font(.system(size: 12))
+                TextField("Filter tasks", text: $query).textFieldStyle(.plain).font(.system(size: UIScale.shared.scaled(12)))
             }
             .padding(9).background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
             .padding(.horizontal, 18)
@@ -109,7 +109,7 @@ struct TaskHub: View {
                                     Text("\(group.tasks.count)").foregroundStyle(.tertiary)
                                     Spacer()
                                 }
-                                .font(.system(size: 9, weight: .semibold)).foregroundStyle(group.tint)
+                                .font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).foregroundStyle(group.tint)
                                 .padding(.horizontal, 20).padding(.vertical, 8)
                                 .background(Color(nsColor: .controlBackgroundColor))
                             }
@@ -132,7 +132,7 @@ private struct TaskRow: View {
         HStack(alignment: .top, spacing: 10) {
             Button(action: toggle) {
                 Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15))
+                    .font(.system(size: UIScale.shared.scaled(15)))
                     .foregroundStyle(task.done ? VaultStyle.accent : .secondary)
             }
             .buttonStyle(.plain)
@@ -144,9 +144,9 @@ private struct TaskRow: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        if task.highPriority { Image(systemName: "exclamationmark.2").font(.system(size: 9, weight: .bold)).foregroundStyle(.red) }
+                        if task.highPriority { Image(systemName: "exclamationmark.2").font(.system(size: UIScale.shared.scaled(9), weight: .bold)).foregroundStyle(.red) }
                         Text(task.text.isEmpty ? String(localized: "Untitled task") : task.text)
-                            .font(.system(size: 12))
+                            .font(.system(size: UIScale.shared.scaled(12)))
                             .strikethrough(task.done)
                             .foregroundStyle(task.done ? .secondary : .primary)
                             .multilineTextAlignment(.leading)
@@ -159,7 +159,7 @@ private struct TaskRow: View {
                                 .help(due.formatted(date: .complete, time: .omitted))
                         }
                     }
-                    .font(.system(size: 9.5)).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                    .font(.system(size: UIScale.shared.scaled(9.5))).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

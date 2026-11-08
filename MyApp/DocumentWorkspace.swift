@@ -16,7 +16,7 @@ struct DocumentWorkspace: View {
             if secondary {
                 HStack {
                     Image(systemName: "rectangle.split.2x1").foregroundStyle(.tertiary)
-                    Text("Second pane").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("Second pane").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                     Spacer()
                     Button { store.secondaryURL = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -28,14 +28,14 @@ struct DocumentWorkspace: View {
             HStack(spacing: 9) {
                 Image(systemName: "folder").foregroundStyle(.tertiary)
                 Text(session.id.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.system(size: 8)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.system(size: UIScale.shared.scaled(8))).foregroundStyle(.tertiary)
                 Text(session.title).lineLimit(1)
                 Spacer()
                 Image(systemName: session.isDirty ? "circle.dotted" : "checkmark.circle")
                     .foregroundStyle(session.isDirty ? .orange : VaultStyle.accent)
                 Text(session.isSaving ? "Saving…" : session.isDirty ? "Unsaved changes" : "Saved")
                     .foregroundStyle(.secondary)
-            }.font(.system(size: 10)).padding(.horizontal, 24).padding(.vertical, 14)
+            }.font(.system(size: UIScale.shared.scaled(10))).padding(.horizontal, 24).padding(.vertical, 14)
 
             HStack(spacing: 12) {
                 Picker("Display mode", selection: $session.mode) {
@@ -53,7 +53,7 @@ struct DocumentWorkspace: View {
                     }.pickerStyle(.inline).labelsHidden()
                 } label: {
                     Label(session.direction.rawValue.uppercased(), systemImage: session.direction.icon)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: UIScale.shared.scaled(10), weight: .medium))
                 }.menuStyle(.borderlessButton).fixedSize().help("Writing direction (⌘⇧D cycles)")
                 Menu {
                     ForEach(PreviewTheme.allCases, id: \.self) { theme in
@@ -157,7 +157,7 @@ struct DocumentWorkspace: View {
                         Button("Exit Reader") { store.readerMode = false }.help("Exit reader mode (⌥⌘R)")
                     }
                 }
-                .font(.system(size: 11)).foregroundStyle(.tertiary).buttonStyle(.plain)
+                .font(.system(size: UIScale.shared.scaled(11))).foregroundStyle(.tertiary).buttonStyle(.plain)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.regularMaterial.opacity(0.6), in: Capsule())
                 .padding(14)
@@ -184,7 +184,7 @@ private struct WorkspaceTabs: View {
                         }.buttonStyle(.plain)
                         if !pinned {
                             Button { Task { await store.close(session) } } label: {
-                                Image(systemName: "xmark").font(.system(size: 8)).foregroundStyle(.tertiary)
+                                Image(systemName: "xmark").font(.system(size: UIScale.shared.scaled(8))).foregroundStyle(.tertiary)
                             }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab").accessibilityLabel(Text("Close tab"))
                         } else {
                             Spacer().frame(width: 8)
@@ -198,7 +198,7 @@ private struct WorkspaceTabs: View {
                         Button("Close Other Tabs") { store.closeOtherTabs(keeping: session) }
                         if !pinned { Button("Close Tab") { Task { await store.close(session) } } }
                     }
-                    .font(.system(size: 10, weight: store.selectedURL == session.id ? .medium : .regular))
+                    .font(.system(size: UIScale.shared.scaled(10), weight: store.selectedURL == session.id ? .medium : .regular))
                     .frame(maxWidth: 230)
                     .background(store.selectedURL == session.id ? Color(nsColor: .textBackgroundColor) : .clear)
                     .overlay(alignment: .bottom) {
@@ -238,7 +238,7 @@ private struct DocumentStatusBar: View {
             Text("UTF-8")
             Label(session.direction.title, systemImage: session.direction.icon)
         }
-        .font(.system(size: 9)).foregroundStyle(.secondary)
+        .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.secondary)
         .padding(.horizontal, 22).padding(.vertical, 11)
         .background(.bar)
     }
@@ -307,7 +307,7 @@ private struct FormattingBar: View {
                 .menuStyle(.borderlessButton).fixedSize().help("Insert").accessibilityLabel(Text("Insert"))
             Spacer()
         }
-        .font(.system(size: 12))
+        .font(.system(size: UIScale.shared.scaled(12)))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14).padding(.vertical, 5)
         .background(.bar.opacity(0.5))

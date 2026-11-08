@@ -19,6 +19,7 @@ struct GraphView: View {
     @State private var dragging: Int?
     @State private var hovered: Int?
     @GestureState private var pinch: Double = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let ticker = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
 
     private var center: URL? { local ? store.session?.id : nil }
@@ -77,8 +78,8 @@ struct GraphView: View {
         nodes = graph.nodes
         edges = graph.edges
         layout = ForceLayout(nodeCount: nodes.count, edges: edges)
-        // Big graphs: settle most of the way before showing.
-        if nodes.count > 300 { layout.run(steps: 150) }
+        // Reduce Motion: show the settled graph without animating. Big graphs settle most of the way first.
+        if reduceMotion { layout.run(steps: 400) } else if nodes.count > 300 { layout.run(steps: 150) }
         pan = .zero
         panStart = .zero
     }
@@ -130,7 +131,7 @@ struct GraphView: View {
                          with: .color(color.opacity(dimmed ? 0.2 : 0.9)))
             // Labels when zoomed in, for the focused neighbourhood, or for matches.
             if scale > 0.8 || index == focus || neighbours.contains(index) || isCurrent || (!filter.isEmpty && matches(index)) {
-                let label = Text(nodes[index].title).font(.system(size: 10.5)).foregroundStyle(dimmed ? .tertiary : .primary)
+                let label = Text(nodes[index].title).font(.system(size: UIScale.shared.scaled(10.5))).foregroundStyle(dimmed ? .tertiary : .primary)
                 context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 8), anchor: .center)
             }
         }

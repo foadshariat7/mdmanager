@@ -20,7 +20,7 @@ struct MarkVaultApp: App {
         .windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Note") { store.promptForNote() }.keyboardShortcut("n")
+                Button("New Note") { store.promptForNote() }.keyboardShortcut(Shortcuts.shared.shortcut(.newNote))
                 Menu("New from Template") {
                     ForEach(BuiltInTemplate.allCases) { template in
                         Button(template.title) { store.promptForNote(template: template.text) }
@@ -34,14 +34,14 @@ struct MarkVaultApp: App {
                         Button("Create “\(store.templatesFolder)” Folder") { store.createTemplatesFolder() }
                     }
                 }.disabled(store.activeVault == nil)
-                Button("Today’s Note") { store.openDailyNote() }.keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("Today’s Note") { store.openDailyNote() }.keyboardShortcut(Shortcuts.shared.shortcut(.todaysNote))
                     .disabled(store.activeVault == nil)
-                Button("New Folder") { store.newFolder(in: store.folderFilter) }.keyboardShortcut("n", modifiers: [.command, .shift])
-                Button("Open Vault…", action: store.chooseVault).keyboardShortcut("o")
+                Button("New Folder") { store.newFolder(in: store.folderFilter) }.keyboardShortcut(Shortcuts.shared.shortcut(.newFolder))
+                Button("Open Vault…", action: store.chooseVault).keyboardShortcut(Shortcuts.shared.shortcut(.openVault))
                 Divider()
                 Button("Save") { Task { await store.session?.save() } }.keyboardShortcut("s")
                 Menu("Export") {
-                    Button("PDF…", action: store.exportPDF).keyboardShortcut("e", modifiers: [.command, .shift])
+                    Button("PDF…", action: store.exportPDF).keyboardShortcut(Shortcuts.shared.shortcut(.exportPDF))
                     Button("Web Page (HTML)…", action: store.exportHTML)
                     Button("Word Document…") { store.export(.word) }
                     Button("Rich Text (RTF)…") { store.export(.rtf) }
@@ -54,12 +54,12 @@ struct MarkVaultApp: App {
                         }
                     }
                 }.disabled(store.session == nil || store.isExporting)
-                Button("Print…", action: store.printNote).keyboardShortcut("p", modifiers: [.command, .control])
+                Button("Print…", action: store.printNote).keyboardShortcut(Shortcuts.shared.shortcut(.print))
                     .disabled(store.session == nil)
                 Divider()
                 Button("Save Version") { Task { await store.session?.saveVersion(); store.toast = String(localized: "Version saved") } }
-                    .keyboardShortcut("s", modifiers: [.command, .option])
-                Button("Version History…") { store.showHistory = true }.keyboardShortcut("y", modifiers: [.command, .option])
+                    .keyboardShortcut(Shortcuts.shared.shortcut(.saveVersion))
+                Button("Version History…") { store.showHistory = true }.keyboardShortcut(Shortcuts.shared.shortcut(.versionHistory))
                 Button("Close Note") {
                     guard let session = store.session else { return }
                     if store.pinnedTabs.contains(session.id.path) { store.toast = String(localized: "Unpin this tab to close it"); return }
@@ -67,18 +67,18 @@ struct MarkVaultApp: App {
                 }.keyboardShortcut("w", modifiers: [.command, .shift])
             }
             CommandMenu("Note") {
-                Button("Quick Open") { store.quickOpen = true }.keyboardShortcut("p")
-                Button("Find & Replace…") { store.showFindReplace = true }.keyboardShortcut("f", modifiers: [.command, .option])
+                Button("Quick Open") { store.quickOpen = true }.keyboardShortcut(Shortcuts.shared.shortcut(.quickOpen))
+                Button("Find & Replace…") { store.showFindReplace = true }.keyboardShortcut(Shortcuts.shared.shortcut(.findReplace))
                     .disabled(store.activeVault == nil)
-                Button("Command Palette") { store.showPalette = true }.keyboardShortcut("p", modifiers: [.command, .shift])
+                Button("Command Palette") { store.showPalette = true }.keyboardShortcut(Shortcuts.shared.shortcut(.commandPalette))
                 Divider()
                 Button("Cycle Writing Direction") {
                     guard let session = store.session else { return }
                     session.setDirection(session.direction.next)
-                }.keyboardShortcut("d", modifiers: [.command, .shift])
+                }.keyboardShortcut(Shortcuts.shared.shortcut(.cycleDirection))
                 Button("Favorite") {
                     if let session = store.session { store.toggleFavorite(session.id) }
-                }.keyboardShortcut("l", modifiers: [.command, .shift])
+                }.keyboardShortcut(Shortcuts.shared.shortcut(.favorite))
                 Menu("Copy As") {
                     Button("Markdown") { store.copy(.markdown) }.keyboardShortcut("c", modifiers: [.command, .shift, .option])
                     Button("Plain Text") { store.copy(.plainText) }
@@ -92,13 +92,13 @@ struct MarkVaultApp: App {
                 }
             }
             CommandMenu("Format") {
-                Button("Bold") { run(.bold) }.keyboardShortcut("b")
-                Button("Italic") { run(.italic) }.keyboardShortcut("i")
-                Button("Strikethrough") { run(.strikethrough) }.keyboardShortcut("x", modifiers: [.command, .shift])
-                Button("Inline Code") { run(.inlineCode) }.keyboardShortcut("c", modifiers: [.command, .shift])
-                Button("Highlight") { run(.highlight) }.keyboardShortcut("h", modifiers: [.command, .shift])
-                Button("Insert Link") { run(.link) }.keyboardShortcut("k")
-                Button("Link to Note…") { run(.linkToNote) }.keyboardShortcut("k", modifiers: [.command, .shift])
+                Button("Bold") { run(.bold) }.keyboardShortcut(Shortcuts.shared.shortcut(.bold))
+                Button("Italic") { run(.italic) }.keyboardShortcut(Shortcuts.shared.shortcut(.italic))
+                Button("Strikethrough") { run(.strikethrough) }.keyboardShortcut(Shortcuts.shared.shortcut(.strikethrough))
+                Button("Inline Code") { run(.inlineCode) }.keyboardShortcut(Shortcuts.shared.shortcut(.inlineCode))
+                Button("Highlight") { run(.highlight) }.keyboardShortcut(Shortcuts.shared.shortcut(.highlight))
+                Button("Insert Link") { run(.link) }.keyboardShortcut(Shortcuts.shared.shortcut(.link))
+                Button("Link to Note…") { run(.linkToNote) }.keyboardShortcut(Shortcuts.shared.shortcut(.linkToNote))
                 Divider()
                 Button("Heading 1") { run(.prefix(.heading1)) }.keyboardShortcut("1", modifiers: [.command, .control])
                 Button("Heading 2") { run(.prefix(.heading2)) }.keyboardShortcut("2", modifiers: [.command, .control])
@@ -149,18 +149,18 @@ struct MarkVaultApp: App {
                     }
                 }.disabled(!store.smartToolsEnabled || store.session == nil)
                 Button("Link & Asset Doctor…") { store.showDoctor = true }.disabled(store.activeVault == nil)
-                Button("Properties Table") { store.showProperties = true }.keyboardShortcut("i", modifiers: [.command, .option])
+                Button("Properties Table") { store.showProperties = true }.keyboardShortcut(Shortcuts.shared.shortcut(.properties))
                     .disabled(store.activeVault == nil)
-                Button("Graph") { store.showGraph = true }.keyboardShortcut("g", modifiers: [.command, .option])
+                Button("Graph") { store.showGraph = true }.keyboardShortcut(Shortcuts.shared.shortcut(.graph))
                     .disabled(store.activeVault == nil)
-                Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(.return, modifiers: [.command, .option])
+                Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(Shortcuts.shared.shortcut(.focusMode))
                     .disabled(store.session == nil)
-                Toggle("Reader Mode", isOn: $store.readerMode).keyboardShortcut("r", modifiers: [.command, .option])
+                Toggle("Reader Mode", isOn: $store.readerMode).keyboardShortcut(Shortcuts.shared.shortcut(.readerMode))
                     .disabled(store.session == nil)
                 Button("Quick Capture (⌃⌥Space)") { QuickCapturePanel.toggle(store: store) }
                 Button("Start Presentation") {
                     if let session = store.session { PresentationController.present(session: session, theme: store.theme) }
-                }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(store.session == nil)
+                }.keyboardShortcut(Shortcuts.shared.shortcut(.presentation)).disabled(store.session == nil)
             }
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") { store.showShortcuts = true }.keyboardShortcut("/")
@@ -176,6 +176,10 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Picker("Interface text", selection: Binding(get: { UIScale.shared.size }, set: { UIScale.shared.size = $0 })) {
+                    ForEach(UIScale.Size.allCases) { Text($0.title).tag($0) }
+                }
+                Section("Keyboard shortcuts") { ShortcutSettings() }
                 Section("Git") {
                     TextField("Name for commits", text: $store.gitName)
                     TextField("Email for commits", text: $store.gitEmail)
@@ -258,7 +262,7 @@ struct MarkVaultApp: App {
                 }
                 Text("Your notes stay on your Mac. Remote preview content is blocked.")
                     .font(.caption).foregroundStyle(.secondary)
-            }.formStyle(.grouped).frame(width: 480)
+            }.formStyle(.grouped).frame(width: 520, height: 680)
         }
     }
 

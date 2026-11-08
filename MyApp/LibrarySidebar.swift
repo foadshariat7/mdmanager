@@ -14,11 +14,11 @@ struct LibrarySidebar: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: 23, weight: .medium))
+                    .font(.system(size: UIScale.shared.scaled(23), weight: .medium))
                     .foregroundStyle(VaultStyle.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MarkVault").font(.system(size: 19, weight: .semibold, design: .rounded))
-                    Text("A home for your thoughts").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("MarkVault").font(.system(size: UIScale.shared.scaled(19), weight: .semibold, design: .rounded))
+                    Text("A home for your thoughts").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -31,7 +31,7 @@ struct LibrarySidebar: View {
                     Spacer()
                     Text("⌘P").font(.caption)
                 }
-                .font(.system(size: 12))
+                .font(.system(size: UIScale.shared.scaled(12)))
                 .foregroundStyle(.secondary)
                 .padding(9)
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
@@ -64,7 +64,7 @@ struct LibrarySidebar: View {
                                     if store.activeVault == vault {
                                         Circle().fill(VaultStyle.accent).frame(width: 5, height: 5)
                                     }
-                                }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 11).padding(.vertical, 7)
+                                }.font(.system(size: UIScale.shared.scaled(12), weight: .medium)).padding(.horizontal, 11).padding(.vertical, 7)
                             }.buttonStyle(.plain)
                         }
                         if !store.folders.isEmpty {
@@ -75,7 +75,7 @@ struct LibrarySidebar: View {
                                     store.section = .all
                                 } label: {
                                     Label(folder.name, systemImage: "folder")
-                                        .font(.system(size: 12))
+                                        .font(.system(size: UIScale.shared.scaled(12)))
                                         .foregroundStyle(store.folderFilter == folder.path ? VaultStyle.accent : .secondary)
                                 }.buttonStyle(.plain)
                                 .dropDestination(for: URL.self) { urls, _ in
@@ -105,12 +105,12 @@ struct LibrarySidebar: View {
                         }
                         HStack(spacing: 0) {
                             Button { store.newFolder() } label: {
-                                Label("New folder", systemImage: "folder.badge.plus").font(.system(size: 12))
+                                Label("New folder", systemImage: "folder.badge.plus").font(.system(size: UIScale.shared.scaled(12)))
                                     .foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)
                             }.buttonStyle(.plain).disabled(store.activeVault == nil).help("Create a folder in this vault")
                             Spacer(minLength: 0)
                             Button(action: store.chooseVault) {
-                                Label("Open vault", systemImage: "plus").font(.system(size: 12))
+                                Label("Open vault", systemImage: "plus").font(.system(size: UIScale.shared.scaled(12)))
                                     .foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)
                             }.buttonStyle(.plain).help("Open another folder as a vault")
                         }
@@ -124,7 +124,7 @@ struct LibrarySidebar: View {
                                     Text(collection.name).lineLimit(1)
                                     Spacer()
                                 }
-                                .font(.system(size: 12))
+                                .font(.system(size: UIScale.shared.scaled(12)))
                                 .padding(.horizontal, 11).padding(.vertical, 5)
                                 .background(store.activeCollection == collection ? VaultStyle.softAccent : .clear,
                                             in: RoundedRectangle(cornerRadius: 6))
@@ -153,9 +153,9 @@ struct LibrarySidebar: View {
                                         Text(label.title)
                                         Spacer()
                                         Text("\(store.files.filter { store.labels[$0.url.path] == label }.count)")
-                                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                                            .font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                                     }
-                                    .font(.system(size: 12))
+                                    .font(.system(size: UIScale.shared.scaled(12)))
                                     .padding(.horizontal, 11).padding(.vertical, 5)
                                     .background(store.labelFilter == label ? VaultStyle.softAccent : .clear,
                                                 in: RoundedRectangle(cornerRadius: 6))
@@ -177,9 +177,9 @@ struct LibrarySidebar: View {
                                         Text("#").foregroundStyle(VaultStyle.accent)
                                         Text(tag).lineLimit(1)
                                         Spacer()
-                                        Text("\(count)").font(.system(size: 10)).foregroundStyle(.secondary)
+                                        Text("\(count)").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                                     }
-                                    .font(.system(size: 12))
+                                    .font(.system(size: UIScale.shared.scaled(12)))
                                     .padding(.horizontal, 11).padding(.vertical, 5)
                                     .background(store.tagFilter == tag ? VaultStyle.softAccent : .clear,
                                                 in: RoundedRectangle(cornerRadius: 6))
@@ -194,7 +194,7 @@ struct LibrarySidebar: View {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield").foregroundStyle(VaultStyle.accent)
                     Text("Local files. Yours, always.").foregroundStyle(.secondary)
-                }.font(.system(size: 10))
+                }.font(.system(size: UIScale.shared.scaled(10)))
                 HStack {
                     Button { store.showPalette = true } label: { Image(systemName: "command") }.accessibilityLabel(Text("Command palette"))
                         .help("Command palette (⌘⇧P)")
@@ -222,7 +222,7 @@ struct LibrarySidebar: View {
 private struct SidebarCaption: View {
     let title: LocalizedStringKey
     var body: some View {
-        Text(title).font(.system(size: 9, weight: .semibold)).tracking(1.4)
+        Text(title).font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1.4)
             .foregroundStyle(.tertiary).padding(.horizontal, 11)
     }
 }
@@ -236,10 +236,10 @@ private struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 13)).frame(width: 17)
-                Text(LocalizedStringKey(title)).font(.system(size: 12, weight: selected ? .semibold : .regular))
+                Image(systemName: icon).font(.system(size: UIScale.shared.scaled(13))).frame(width: 17)
+                Text(LocalizedStringKey(title)).font(.system(size: UIScale.shared.scaled(12), weight: selected ? .semibold : .regular))
                 Spacer()
-                Text("\(count)").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("\(count)").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
             }
             .foregroundStyle(selected ? VaultStyle.accent : .primary)
             .padding(.horizontal, 11).padding(.vertical, 9)
