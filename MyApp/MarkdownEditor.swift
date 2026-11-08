@@ -68,6 +68,10 @@ struct MarkdownEditor: NSViewRepresentable {
         } else {
             configure(text, scroll: scroll, coordinator: context.coordinator)
         }
+        if let scroll = session.previewScroll, context.coordinator.lastPreviewScroll != scroll {
+            context.coordinator.lastPreviewScroll = scroll
+            context.coordinator.scroll(toLine: scroll.line)
+        }
         if let request = session.lineRequest, context.coordinator.lastRequest != request {
             context.coordinator.lastRequest = request
             let line = request.line
@@ -115,6 +119,33 @@ struct MarkdownEditor: NSViewRepresentable {
         var lastRequest: LineRequest?
         var typewriter = false
         var wasTypewriter = false
+        var lastPreviewScroll: ScrollRequest?
+        /// While following the preview, don't publish the editor position back to it.
+        private var followingPreviewUntil = Date.distantPast
+
+        /// Shows a fractional source line at the top of the editor without moving the caret.
+        func scroll(toLine line: Double) {
+            guard let textView, let layout = textView.layoutManager, let scroll = textView.enclosingScrollView else { return }
+            followingPreviewUntil = Date().addingTimeInterval(0.5)
+            let clip = scroll.contentView
+            let maxY = max(0, textView.frame.height - clip.bounds.height)
+            var y: CGFloat
+            if line < 0 {
+                y = maxY
+            } else {
+                let ns = textView.string as NSString
+                let starts = lineStarts ?? Self.computeLineStarts(ns)
+                lineStarts = starts
+                let index = min(max(0, Int(line) - 1), starts.count - 1)
+                let end = index + 1 < starts.count ? starts[index + 1] : ns.length
+                let character = min(ns.length, starts[index] + Int(Double(end - starts[index]) * (line - floor(line))))
+                guard layout.numberOfGlyphs > 0 else { return }
+                let glyph = layout.glyphIndexForCharacter(at: min(character, max(0, ns.length - 1)))
+                y = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + textView.textContainerOrigin.y
+            }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(max(0, y), maxY)))
+            scroll.reflectScrolledClipView(clip)
+        }
         var appliedDirection: NSWritingDirection?
         /// UTF-16 offsets where each source line starts; rebuilt lazily after edits.
         var lineStarts: [Int]?
@@ -123,6 +154,7 @@ struct MarkdownEditor: NSViewRepresentable {
 
         /// Publishes the fractional source line at the top of the viewport so the preview can follow.
         @objc func viewportChanged(_ notification: Notification) {
+            guard Date() >= followingPreviewUntil else { return }
             guard let textView, let layout = textView.layoutManager, let container = textView.textContainer,
                   layout.numberOfGlyphs > 0 else { return }
             let visible = textView.visibleRect

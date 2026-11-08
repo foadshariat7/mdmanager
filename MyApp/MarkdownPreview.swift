@@ -20,7 +20,23 @@ struct MarkdownPreview: NSViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
         web.setAccessibilityLabel("Markdown preview")
+        let coordinator = context.coordinator
+        // Scripts are disabled in the page, so watch scroll gestures natively and ask the page where it is.
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak coordinator, weak web] event in
+            MainActor.assumeIsolated {
+                if let coordinator, let web, event.window === web.window,
+                   web.bounds.contains(web.convert(event.locationInWindow, from: nil)) {
+                    coordinator.previewScrolled(web)
+                }
+            }
+            return event
+        }
         return web
+    }
+
+    static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+        coordinator.monitor = nil
     }
 
     func updateNSView(_ web: WKWebView, context: Context) {
@@ -50,7 +66,8 @@ struct MarkdownPreview: NSViewRepresentable {
             coordinator.syncToEditor(web)
         } else if coordinator.followsEditor, coordinator.line != session.editorTopLine {
             coordinator.line = session.editorTopLine
-            coordinator.syncToEditor(web)
+            // While the user scrolls the preview, the editor follows it; don't echo that back.
+            if Date() >= coordinator.drivingUntil { coordinator.syncToEditor(web) }
         }
     }
 
@@ -65,6 +82,36 @@ struct MarkdownPreview: NSViewRepresentable {
         var heading: String?
         var lastRequest: LineRequest?
         var onVaultLink: (URL) -> Void = { _ in }
+        var monitor: Any?
+        var drivingUntil = Date.distantPast
+        private var scrollQuery: Task<Void, Never>?
+
+        /// Reports the source line at the top of the preview so the editor can follow (Split mode only).
+        func previewScrolled(_ web: WKWebView) {
+            guard followsEditor, isLoaded else { return }
+            drivingUntil = Date().addingTimeInterval(0.5)
+            scrollQuery?.cancel()
+            scrollQuery = Task { [weak self, weak web] in
+                do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+                guard let self, let web,
+                      let value = try? await web.evaluateJavaScript(Self.topLineScript),
+                      let line = (value as? NSNumber)?.doubleValue, !Task.isCancelled else { return }
+                self.drivingUntil = Date().addingTimeInterval(0.5)
+                self.session.previewScroll = ScrollRequest(line: line)
+            }
+        }
+
+        /// Interpolated source line at the top of the viewport; -1 at the end of the document.
+        private static let topLineScript = """
+        (function(){var se=document.scrollingElement,y=se.scrollTop+28;
+        if(se.scrollTop+innerHeight>=se.scrollHeight-2&&se.scrollTop>0)return -1;
+        var els=document.querySelectorAll('[data-line]'),prev=null;
+        var top=function(e){return e.getBoundingClientRect().top+se.scrollTop};
+        for(var i=0;i<els.length;i++){var t=top(els[i]);
+        if(t>y){if(!prev)return 1;var pt=top(prev),pl=+prev.dataset.line,nl=+els[i].dataset.line;
+        return pl+(nl-pl)*Math.min(1,Math.max(0,(y-pt)/Math.max(1,t-pt)))}prev=els[i]}
+        return prev?+prev.dataset.line:1})()
+        """
         init(session: DocumentSession) {
             self.session = session
             assets = VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent())

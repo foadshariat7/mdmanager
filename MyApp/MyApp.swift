@@ -142,12 +142,29 @@ final class MarkVaultDelegate: NSObject, NSApplicationDelegate {
         guard !quitting, let store else { return .terminateNow }
         quitting = true
         Task {
-            let saved = await store.flushAll()
-            if !saved {
-                store.errorMessage = "Some notes have unsaved changes or conflicts. Resolve them before quitting."
+            let blocked = await store.flushAll()
+            guard !blocked.isEmpty else { sender.reply(toApplicationShouldTerminate: true); return }
+            // Keep the unsaved text in recovery so quitting can never lose it.
+            var preserved = true
+            for session in blocked where !(await session.preserveForRecovery()) { preserved = false }
+            let alert = NSAlert()
+            alert.alertStyle = preserved ? .warning : .critical
+            alert.messageText = blocked.count == 1
+                ? String(localized: "“\(blocked[0].title)” couldn’t be saved")
+                : String(localized: "\(blocked.count) notes couldn’t be saved")
+            let reasons = blocked.prefix(5).map { "• \($0.title): \($0.saveProblem)" }.joined(separator: "\n")
+            alert.informativeText = reasons + "\n\n" + (preserved
+                ? String(localized: "Your latest text is kept safely and will be restored the next time you open MarkVault.")
+                : String(localized: "Your latest text could not be backed up. Review these notes before quitting."))
+            alert.addButton(withTitle: String(localized: "Review Notes"))
+            let quitButton = alert.addButton(withTitle: String(localized: "Quit Anyway"))
+            quitButton.hasDestructiveAction = !preserved
+            let quit = alert.runModal() == .alertSecondButtonReturn
+            if !quit {
                 quitting = false
+                if let first = blocked.first { store.selectedURL = first.id }
             }
-            sender.reply(toApplicationShouldTerminate: saved)
+            sender.reply(toApplicationShouldTerminate: quit)
         }
         return .terminateLater
     }

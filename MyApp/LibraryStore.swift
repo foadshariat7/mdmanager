@@ -53,6 +53,13 @@ final class LibraryStore {
     /// `WikiLinks.key` of every note title and vault-relative path, used to mark missing links.
     private(set) var noteKeys: Set<String> = []
     @ObservationIgnored private var contents: [URL: String] = [:]
+    @ObservationIgnored private var noteCache: [URL: CachedNote] = [:]
+    @ObservationIgnored private var liveFacts: [URL: (text: String, facts: NoteFacts)] = [:]
+    @ObservationIgnored private var liveIndexTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshGeneration = 0
+    @ObservationIgnored private var linkIndex: LinkIndex?
+    /// Notes over the indexing size limit in the active vault.
+    private(set) var largeFiles: [URL] = []
     var tagFilter: String?
     /// Tags with how many notes use them; nested tags like `project/alpha` are kept whole.
     var tagCounts: [(tag: String, count: Int)] {
@@ -245,38 +252,93 @@ final class LibraryStore {
         }
     }
 
+    /// Notes larger than this are listed and can be opened, but are not indexed for search, tags, links, or tasks.
+    static let maxIndexedBytes = 8_000_000
+
+    /// Re-lists the vault and re-reads only notes whose modification date or size changed.
     func refresh() async {
         guard let vault = activeVault else { return }
+        refreshGeneration += 1
+        let generation = refreshGeneration
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == refreshGeneration { isLoading = false } }
         do {
             let result = try await fileService.list(vault.url)
             let folderPaths = try await fileService.folders(vault.url)
-            guard !Task.isCancelled, activeVault == vault else { return }
+            guard generation == refreshGeneration, activeVault == vault else { return }
             files = result
             folders = FolderNode.tree(folders: folderPaths, files: result)
             if let folderFilter, !folderPaths.contains(folderFilter) { self.folderFilter = nil }
-            var texts: [URL: String] = [:]
+
+            var fresh: [(file: VaultFile, text: String, tooLarge: Bool)] = []
             for file in result {
-                try Task.checkCancellation()
-                do { texts[file.url] = try await fileService.read(file.url, root: vault.url).text }
-                catch is CancellationError { return }
+                if let cached = noteCache[file.url], cached.modified == file.modified, cached.size == file.size { continue }
+                if file.size > Self.maxIndexedBytes { fresh.append((file, "", true)); continue }
+                do { fresh.append((file, try await fileService.read(file.url, root: vault.url).text, false)) }
                 catch { logger.error("Index skipped a file: \(error.localizedDescription, privacy: .public)") }
+                guard generation == refreshGeneration else { return }
             }
-            guard activeVault == vault, !Task.isCancelled else { return }
-            let index = await Task.detached(priority: .userInitiated) { VaultIndexSnapshot(files: result, texts: texts) }.value
-            guard activeVault == vault, !Task.isCancelled else { return }
-            contents = texts
-            tagsByFile = index.tags
-            taskFiles = index.tasks
-            indexedTasks = index.taskItems
-            outgoingLinks = index.links
-            noteKeys = index.keys
-            backlinks = buildBacklinks()
-            sessions.forEach { $0.setNoteKeys(noteKeys) }
-            search()
+            let input = fresh
+            let computed = await Task.detached(priority: .userInitiated) {
+                input.map { ($0.file, $0.text, $0.tooLarge, NoteFacts(text: $0.text, url: $0.file.url)) }
+            }.value
+            guard generation == refreshGeneration, activeVault == vault else { return }
+            for (file, text, tooLarge, facts) in computed {
+                noteCache[file.url] = CachedNote(modified: file.modified, size: file.size, text: text, facts: facts, tooLarge: tooLarge)
+            }
+            let present = Set(result.map(\.url))
+            noteCache = noteCache.filter { present.contains($0.key) }
+            applyIndex()
         } catch is CancellationError { return }
         catch { report(error) }
+    }
+
+    /// Rebuilds tags, tasks, links, and backlinks from the disk cache plus the live text of open notes.
+    private func applyIndex() {
+        guard let root = activeVault?.url else { return }
+        let openIDs = Set(sessions.map(\.id))
+        liveFacts = liveFacts.filter { openIDs.contains($0.key) }
+        var texts: [URL: String] = [:], tags: [URL: [String]] = [:], links: [URL: [NoteLink]] = [:]
+        var tasks: [TaskItem] = [], taskURLs = Set<URL>(), keys = Set<String>()
+        var large: [URL] = []
+        for file in files {
+            keys.insert(WikiLinks.key(file.title))
+            keys.insert(WikiLinks.key(file.relativePath))
+            let cached = noteCache[file.url]
+            if cached?.tooLarge == true { large.append(file.url) }
+            let live = liveFacts[file.url]
+            guard let text = live?.text ?? cached?.text, let facts = live?.facts ?? cached?.facts else { continue }
+            texts[file.url] = text
+            tags[file.url] = facts.tags
+            if !facts.links.isEmpty { links[file.url] = facts.links }
+            tasks.append(contentsOf: facts.tasks)
+            if facts.tasks.contains(where: { !$0.done }) { taskURLs.insert(file.url) }
+        }
+        contents = texts
+        tagsByFile = tags
+        outgoingLinks = links
+        indexedTasks = tasks
+        taskFiles = taskURLs
+        if noteKeys != keys { noteKeys = keys }
+        if largeFiles != large { largeFiles = large }
+        linkIndex = LinkIndex(files: files, root: root)
+        backlinks = buildBacklinks()
+        sessions.forEach { $0.setNoteKeys(noteKeys) }
+        search()
+    }
+
+    /// Re-indexes an open note shortly after typing pauses, so backlinks, tags, and tasks stay current.
+    func scheduleLiveIndex(_ session: DocumentSession) {
+        liveIndexTask?.cancel()
+        liveIndexTask = Task {
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            let text = session.text
+            let url = session.id
+            let facts = await Task.detached(priority: .utility) { NoteFacts(text: text, url: url) }.value
+            guard !Task.isCancelled, sessions.contains(where: { $0 === session }) else { return }
+            liveFacts[url] = (text, facts)
+            applyIndex()
+        }
     }
 
     // MARK: Links
@@ -284,7 +346,8 @@ final class LibraryStore {
     /// Resolves a link target the way Obsidian-style vaults do: relative path first, then vault path, then title.
     func resolve(_ target: String, from source: URL, in fileList: [VaultFile]? = nil) -> URL? {
         guard let root = activeVault?.url else { return nil }
-        return LinkResolver.resolve(target, from: source, files: fileList ?? files, root: root)
+        if let fileList { return LinkIndex(files: fileList, root: root).resolve(target, from: source) }
+        return (linkIndex ?? LinkIndex(files: files, root: root)).resolve(target, from: source)
     }
 
     private func buildBacklinks() -> [URL: [Backlink]] {
@@ -307,6 +370,7 @@ final class LibraryStore {
     private func updateLinks(moves: [URL: URL]) async -> Int {
         guard let root = activeVault?.url, !moves.isEmpty else { return 0 }
         let before = files
+        let plan = LinkUpdatePlan(moves: moves, files: before, root: root)
         let movedTitles = Set(moves.keys.map { WikiLinks.key($0.deletingPathExtension().lastPathComponent) })
         let movedNames = Set(moves.keys.map(\.lastPathComponent))
         var changed = 0
@@ -326,7 +390,7 @@ final class LibraryStore {
             do {
                 let snapshot = session == nil ? try await fileService.read(newSource, root: root) : nil
                 guard let text = session?.text ?? snapshot?.text else { continue }
-                let updated = LinkRewriter.updatedText(text, oldSource: oldSource, moves: moves, files: before, root: root)
+                let updated = plan.updatedText(text, oldSource: oldSource)
                 guard updated != text else { continue }
                 if let session {
                     await session.snapshot(text, reason: "Before link update")
@@ -458,6 +522,7 @@ final class LibraryStore {
             let snapshot = try await fileService.read(url, root: vault.url)
             let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
             session.setNoteKeys(noteKeys)
+            session.onTextChange = { [weak self] in self?.scheduleLiveIndex($0) }
             session.configure(theme: theme, fontSize: fontSize)
             await session.recoverIfNeeded()
             sessions.append(session)
@@ -831,10 +896,14 @@ final class LibraryStore {
         }
     }
 
-    func flushAll() async -> Bool {
-        var success = true
-        for session in sessions where !(await session.flush()) { success = false }
-        return success
+    /// Saves every open note. Returns the notes that could not be saved.
+    func flushAll() async -> [DocumentSession] {
+        var blocked: [DocumentSession] = []
+        for session in sessions where !(await session.flush()) {
+            blocked.append(session)
+            logger.error("Quit blocked by \(session.id.lastPathComponent, privacy: .private): dirty=\(session.isDirty) conflict=\(session.conflict != nil) error=\(session.errorMessage ?? "none", privacy: .public)")
+        }
+        return blocked
     }
 
     func persistWorkspace() {

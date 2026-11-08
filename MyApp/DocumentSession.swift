@@ -21,6 +21,8 @@ final class DocumentSession: Identifiable {
     var lineRequest: LineRequest?
     /// Fractional source line at the top of the editor viewport (1-based); -1 means scrolled to the end.
     var editorTopLine: Double = 1
+    /// Set when the user scrolls the preview in Split mode, so the editor can follow.
+    var previewScroll: ScrollRequest?
     var mode: WorkspaceMode = .preview
     var isDirty: Bool { text != savedText }
     var words: Int { text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
@@ -28,6 +30,8 @@ final class DocumentSession: Identifiable {
     @ObservationIgnored private let files: FileService
     @ObservationIgnored private let recovery: RecoveryService
     @ObservationIgnored let history: HistoryService
+    /// Called after the text changes so the library can re-index this note.
+    @ObservationIgnored var onTextChange: ((DocumentSession) -> Void)?
     /// Bumps when a version is written so the history window can reload.
     var historyRevision = 0
     @ObservationIgnored private var hadBOM: Bool
@@ -59,6 +63,7 @@ final class DocumentSession: Identifiable {
         revision += 1
         direction = FrontMatter(value).direction
         scheduleRender()
+        onTextChange?(self)
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             guard let self else { return }
@@ -204,6 +209,23 @@ final class DocumentSession: Identifiable {
                 try await recovery.clear(id)
             }
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Why this note cannot be saved right now, for the quit dialog.
+    var saveProblem: String {
+        if conflict != nil { return String(localized: "It changed on disk while you were editing.") }
+        return errorMessage ?? String(localized: "It could not be saved.")
+    }
+
+    /// Writes the current text to recovery storage so it is restored on next launch. Returns false if that fails.
+    func preserveForRecovery() async -> Bool {
+        do {
+            try await recovery.write(RecoveryEntry(url: id, text: text, base: base))
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 
     func flush() async -> Bool {

@@ -97,6 +97,11 @@ struct NoteBrowser: View {
                 Circle().fill(VaultStyle.accent.opacity(0.6)).frame(width: 5, height: 5)
                 Text(store.isLoading ? "Updating library…" : "Everything stays on your Mac")
                     .font(.system(size: 9)).foregroundStyle(.secondary)
+                if !store.largeFiles.isEmpty {
+                    Text("· \(store.largeFiles.count) large notes not searchable")
+                        .font(.system(size: 9)).foregroundStyle(.orange)
+                        .help(store.largeFiles.map(\.lastPathComponent).joined(separator: "\n") + "\n\nNotes over 8 MB open normally but are left out of search, tags, links, and tasks.")
+                }
                 Spacer()
             }.padding(.horizontal, 20).padding(.vertical, 14)
         }

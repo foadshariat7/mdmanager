@@ -78,50 +78,80 @@ public enum LinkRewriter {
     }
 }
 
-public enum LinkResolver {
-    /// Resolves a link target: relative path first, then vault path, then title (same folder preferred).
-    public static func resolve(_ target: String, from source: URL, files: [VaultFile], root: URL) -> URL? {
+/// Precomputed lookups so resolving a link is O(1) instead of a scan of every note.
+public struct LinkIndex: Sendable {
+    public let root: URL
+    private let byStandardPath: [String: URL]
+    private let byRelativeKey: [String: URL]
+    private let byTitleKey: [String: [URL]]
+
+    public init(files: [VaultFile], root: URL) {
+        self.root = root
+        var paths: [String: URL] = [:], relative: [String: URL] = [:], titles: [String: [URL]] = [:]
+        for file in files {
+            paths[file.url.standardizedFileURL.path] = file.url
+            relative[WikiLinks.key(file.relativePath)] = relative[WikiLinks.key(file.relativePath)] ?? file.url
+            titles[WikiLinks.key(file.title), default: []].append(file.url)
+        }
+        byStandardPath = paths
+        byRelativeKey = relative
+        byTitleKey = titles
+    }
+
+    /// Relative path first, then vault path, then title (same folder preferred).
+    public func resolve(_ target: String, from source: URL) -> URL? {
         let clean = WikiLinks.stripAnchor(target)
         guard !clean.isEmpty else { return nil }
-        let key = WikiLinks.key(clean)
         let directory = source.deletingLastPathComponent()
         let lower = clean.lowercased()
         if clean.contains("/") || lower.hasSuffix(".md") || lower.hasSuffix(".markdown") {
             for candidate in [clean, clean + ".md"] {
-                let url = directory.appendingPathComponent(candidate).standardizedFileURL
-                if let file = files.first(where: { $0.url.standardizedFileURL == url }) { return file.url }
+                if let url = byStandardPath[directory.appendingPathComponent(candidate).standardizedFileURL.path] { return url }
             }
-            if let file = files.first(where: { WikiLinks.key($0.relativePath) == key }) { return file.url }
+            if let url = byRelativeKey[WikiLinks.key(clean)] { return url }
             let relative = FileService.relativePath(of: directory, in: root)
-            if let file = files.first(where: { WikiLinks.key($0.relativePath) == WikiLinks.key(relative + "/" + clean) }) {
-                return file.url
-            }
+            if let url = byRelativeKey[WikiLinks.key(relative + "/" + clean)] { return url }
         }
-        let title = WikiLinks.key((clean as NSString).lastPathComponent)
-        let byTitle = files.filter { WikiLinks.key($0.title) == title }
-        return (byTitle.first { $0.url.deletingLastPathComponent() == directory } ?? byTitle.first)?.url
+        let candidates = byTitleKey[WikiLinks.key((clean as NSString).lastPathComponent)] ?? []
+        return candidates.first { $0.deletingLastPathComponent() == directory } ?? candidates.first
     }
 }
 
-extension LinkRewriter {
-    /// New text for a note after other notes (or the note itself) moved.
-    /// - Parameters:
-    ///   - files: the vault as it was before the move, used for resolution.
-    ///   - moves: old URL → new URL for every moved note.
-    public static func updatedText(_ text: String, oldSource: URL, moves: [URL: URL], files: [VaultFile], root: URL) -> String {
-        let newSource = moves[oldSource] ?? oldSource
-        var titleCounts: [String: Int] = [:]
+public enum LinkResolver {
+    public static func resolve(_ target: String, from source: URL, files: [VaultFile], root: URL) -> URL? {
+        LinkIndex(files: files, root: root).resolve(target, from: source)
+    }
+}
+
+/// Everything needed to fix links after notes move, built once and applied to each note.
+public struct LinkUpdatePlan: Sendable {
+    public let moves: [URL: URL]
+    public let root: URL
+    private let index: LinkIndex
+    private let titleCounts: [String: Int]
+
+    /// - Parameter files: the vault as it was before the move, used for resolution.
+    public init(moves: [URL: URL], files: [VaultFile], root: URL) {
+        self.moves = moves
+        self.root = root
+        index = LinkIndex(files: files, root: root)
+        var counts: [String: Int] = [:]
         for file in files {
             let url = moves[file.url] ?? file.url
-            titleCounts[WikiLinks.key(url.deletingPathExtension().lastPathComponent), default: 0] += 1
+            counts[WikiLinks.key(url.deletingPathExtension().lastPathComponent), default: 0] += 1
         }
-        return retarget(in: text) { target, kind in
-            guard let resolved = LinkResolver.resolve(target, from: oldSource, files: files, root: root) else { return nil }
+        titleCounts = counts
+    }
+
+    public func updatedText(_ text: String, oldSource: URL) -> String {
+        let newSource = moves[oldSource] ?? oldSource
+        return LinkRewriter.retarget(in: text) { target, kind in
+            guard let resolved = index.resolve(target, from: oldSource) else { return nil }
             let destination = moves[resolved] ?? resolved
             switch kind {
             case .markdown:
                 guard destination != resolved || newSource != oldSource else { return nil }
-                let path = relativePath(from: newSource.deletingLastPathComponent(), to: destination)
+                let path = LinkRewriter.relativePath(from: newSource.deletingLastPathComponent(), to: destination)
                 return path == target ? nil : path
             case .wiki:
                 guard destination != resolved else { return nil }
@@ -134,5 +164,11 @@ extension LinkRewriter {
                     : String(relative.dropLast(destination.pathExtension.count + 1))
             }
         }
+    }
+}
+
+extension LinkRewriter {
+    public static func updatedText(_ text: String, oldSource: URL, moves: [URL: URL], files: [VaultFile], root: URL) -> String {
+        LinkUpdatePlan(moves: moves, files: files, root: root).updatedText(text, oldSource: oldSource)
     }
 }

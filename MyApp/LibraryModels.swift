@@ -146,26 +146,38 @@ struct Backlink: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// Per-note facts derived from note text, computed off the main actor.
-struct VaultIndexSnapshot: Sendable {
-    var tags: [URL: [String]] = [:]
-    var tasks = Set<URL>()
-    var taskItems: [TaskItem] = []
-    var links: [URL: [NoteLink]] = [:]
-    var keys = Set<String>()
-    init(files: [VaultFile], texts: [URL: String]) {
-        for file in files {
-            keys.insert(WikiLinks.key(file.title))
-            keys.insert(WikiLinks.key(file.relativePath))
-            guard let text = texts[file.url] else { continue }
-            tags[file.url] = TagExtractor.tags(in: text)
-            let fileLinks = WikiLinks.links(in: text)
-            if !fileLinks.isEmpty { links[file.url] = fileLinks }
-            let items = TaskParser.tasks(in: text, url: file.url)
-            if items.contains(where: { !$0.done }) { tasks.insert(file.url) }
-            taskItems.append(contentsOf: items)
-        }
+/// Tags, links, and tasks derived from one note's text; computed off the main actor.
+struct NoteFacts: Sendable {
+    let tags: [String]
+    let links: [NoteLink]
+    let tasks: [TaskItem]
+    static let empty = NoteFacts(tags: [], links: [], tasks: [])
+
+    init(tags: [String], links: [NoteLink], tasks: [TaskItem]) {
+        self.tags = tags; self.links = links; self.tasks = tasks
     }
+
+    init(text: String, url: URL) {
+        tags = TagExtractor.tags(in: text)
+        links = WikiLinks.links(in: text)
+        tasks = TaskParser.tasks(in: text, url: url)
+    }
+}
+
+/// A note as last read from disk; reused while its modification date and size are unchanged.
+struct CachedNote {
+    let modified: Date
+    let size: Int
+    let text: String
+    let facts: NoteFacts
+    /// Over the indexing size limit: listed and openable, but not searched or parsed.
+    let tooLarge: Bool
+}
+
+/// The preview was scrolled by the user; the editor should show this (fractional) source line at its top.
+struct ScrollRequest: Equatable {
+    let line: Double
+    let id = UUID()
 }
 
 /// A request to scroll editor and preview to a line; a new id re-triggers the same line.
