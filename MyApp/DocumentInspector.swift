@@ -28,7 +28,8 @@ struct DocumentInspector: View {
                         LinksPanel(store: store, session: session)
                     } else if metadata {
                         let matter = FrontMatter(session.text)
-                        Text("FRONT MATTER").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("FRONT MATTER").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1)
+                            .foregroundStyle(.tertiary)
                             .padding(.bottom, 12)
                         if matter.fields.isEmpty {
                             Text("No properties yet. Add one below; it is saved in a YAML block at the top of the note.")
@@ -48,7 +49,8 @@ struct DocumentInspector: View {
                             .controlSize(.small).padding(.top, 4)
                             .help("A table of properties across every note")
                         Divider().padding(.vertical, 8)
-                        Text("DIRECTION").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("DIRECTION").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1)
+                            .foregroundStyle(.tertiary)
                         Picker("Direction", selection: Binding(get: { session.direction }, set: { session.setDirection($0) })) {
                             Text("Automatic").tag(TextDirection.auto)
                             Text("Left to right").tag(TextDirection.ltr)
@@ -56,7 +58,8 @@ struct DocumentInspector: View {
                         }.labelsHidden().padding(.top, 7)
                         Text("Saved in your note’s front matter.").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.tertiary)
                     } else {
-                        Text("ON THIS PAGE").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                        Text("ON THIS PAGE").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1)
+                            .foregroundStyle(.tertiary)
                             .padding(.bottom, 12)
                         ForEach(session.rendered?.headings ?? []) { heading in
                             Button {
@@ -64,7 +67,8 @@ struct DocumentInspector: View {
                                 session.reveal(line: heading.line)
                             } label: {
                                 HStack(alignment: .top, spacing: 7) {
-                                    RoundedRectangle(cornerRadius: 1).fill(session.selectedHeading == heading.id ? VaultStyle.accent : .clear)
+                                    RoundedRectangle(cornerRadius: 1)
+                                        .fill(session.selectedHeading == heading.id ? VaultStyle.accent : .clear)
                                         .frame(width: 2, height: 12)
                                     Text(heading.title)
                                         .font(.system(size: heading.level == 1 ? 11 : 10,
@@ -123,7 +127,8 @@ private struct LinksPanel: View {
                 }.buttonStyle(.plain).help("Open \(link.source.relativePath) at line \(link.line)")
             }
             Divider().padding(.vertical, 12)
-            Text("UNLINKED MENTIONS").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            Text("UNLINKED MENTIONS").font(.system(size: UIScale.shared.scaled(9), weight: .semibold)).tracking(1)
+                .foregroundStyle(.tertiary)
                 .padding(.bottom, 8)
             if mentions.isEmpty {
                 Text(searchedMentions ? "No other note mentions “\(session.title)” without linking it." : "Looking for mentions…")
@@ -134,7 +139,8 @@ private struct LinksPanel: View {
                     Button { Task { await store.open(item.file.url, line: item.mention.line) } } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.file.title).font(.system(size: UIScale.shared.scaled(11), weight: .medium))
-                            Text(item.mention.context).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary).lineLimit(2)
+                            Text(item.mention.context).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
+                                .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)

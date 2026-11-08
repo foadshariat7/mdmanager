@@ -3,7 +3,11 @@ import Foundation
 /// Runs deep tree walks on a thread with a large stack. Rendering recurses once per nesting level, and the
 /// threads Swift concurrency uses have small stacks (~512 KB), so deeply nested notes could otherwise crash.
 enum LargeStack {
-    private final class Box<T>: @unchecked Sendable { var value: T?; let body: () -> T; init(_ body: @escaping () -> T) { self.body = body } }
+    private final class Box<T>: @unchecked Sendable {
+        var value: T?
+        let body: () -> T
+        init(_ body: @escaping () -> T) { self.body = body }
+    }
 
     static func run<T>(_ body: @escaping () -> T) -> T {
         let box = Box(body)
@@ -35,8 +39,12 @@ enum NestingGuard {
             // Quote markers beyond the limit.
             var quoteCount = 0, cut = line.startIndex
             for (offset, character) in zip(line.indices, line) {
-                if character == ">" { quoteCount += 1; if quoteCount <= maxDepth { cut = line.index(after: offset) } }
-                else if character != " " { break }
+                if character == ">" {
+                    quoteCount += 1
+                    if quoteCount <= maxDepth { cut = line.index(after: offset) }
+                } else if character != " " {
+                    break
+                }
             }
             if quoteCount > maxDepth {
                 let rest = line[cut...].drop { $0 == ">" || $0 == " " }

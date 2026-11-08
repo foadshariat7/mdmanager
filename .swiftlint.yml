@@ -1,0 +1,25 @@
+# SwiftLint configuration for MarkVault. Run `swiftlint` at the repository root.
+included:
+  - MyApp
+  - Extensions
+  - Packages/MarkVaultCore/Sources
+  - Packages/MarkVaultCore/Tests
+excluded:
+  - Packages/MarkVaultCore/.build
+
+# Wide editor windows; long SwiftUI modifier chains read better on one line.
+line_length:
+  warning: 140
+  error: 200
+  ignores_urls: true
+  # User-facing sentences stay one literal: splitting them would change their String Catalog keys and
+  # break the Persian, Arabic, and Hebrew translations. Same for sample-note prose and embedded CSS.
+  excluded_lines_patterns: ['"[^"]{60,}"', '^ {8}[^ /].{100,}[.!?]$', '^ *html,body\{']
+
+# Conventional short names: loop indices, coordinates, NSString bridges, SQLite handles, merge sides.
+identifier_name:
+  excluded: [id, i, j, a, b, m, s, t, l, h, w, p, q, r, x, y, dx, dy, ns, db, nl, to, bi, mi, ti]
+
+# Exhaustive switches over Markdown node or command types are flat, not complex.
+cyclomatic_complexity:
+  ignores_case_statements: true

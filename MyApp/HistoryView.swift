@@ -40,14 +40,17 @@ struct HistoryView: View {
                             ForEach(versions.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }) { version in
                                 HStack(alignment: .top, spacing: 10) {
                                     VStack(spacing: 0) {
-                                        Circle().fill(version.reason == "Saved version" ? Color.accentColor : VaultStyle.accent.opacity(0.7))
+                                        Circle()
+                                            .fill(version.reason == "Saved version" ? Color.accentColor : VaultStyle.accent.opacity(0.7))
                                             .frame(width: 9, height: 9).padding(.top, 4)
                                         Rectangle().fill(.quaternary).frame(width: 1.5)
                                     }
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(version.date, format: .dateTime.hour().minute()).font(.system(size: UIScale.shared.scaled(12), weight: .medium))
+                                        Text(version.date, format: .dateTime.hour().minute())
+                                            .font(.system(size: UIScale.shared.scaled(12), weight: .medium))
                                         Text(version.reasonTitle).font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
-                                        Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.tertiary)
+                                        Text(version.size.formatted(.byteCount(style: .file)))
+                                            .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.tertiary)
                                     }
                                 }.padding(.vertical, 2).tag(version.id)
                             }
@@ -74,9 +77,11 @@ struct HistoryView: View {
                         }.font(.caption).padding(12)
                         Divider()
                         ScrollView {
-                            if mode == .changes { DiffList(lines: diff) }
-                            else if mode == .sideBySide { SideBySideDiff(rows: LineDiff.sideBySide(versionText, session.text)) }
-                            else {
+                            if mode == .changes {
+                                DiffList(lines: diff)
+                            } else if mode == .sideBySide {
+                                SideBySideDiff(rows: LineDiff.sideBySide(versionText, session.text))
+                            } else {
                                 Text(versionText).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                             }
@@ -137,8 +142,11 @@ struct HistoryView: View {
 
     private func loadSelected() async {
         guard let selected else { versionText = ""; return }
-        do { versionText = try await session.history.read(selected) }
-        catch { loadError = error.localizedDescription }
+        do {
+            versionText = try await session.history.read(selected)
+        } catch {
+            loadError = error.localizedDescription
+        }
     }
 }
 

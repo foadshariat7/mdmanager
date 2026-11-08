@@ -123,10 +123,19 @@ public enum LineDiff {
         var result: [Line] = []
         var i = 0, j = 0
         while i < before.count || j < after.count {
-            if i < before.count, removed.contains(i) { result.append(Line(kind: .removed, text: before[i])); i += 1 }
-            else if j < after.count, inserted.contains(j) { result.append(Line(kind: .added, text: after[j])); j += 1 }
-            else if i < before.count, j < after.count { result.append(Line(kind: .same, text: before[i])); i += 1; j += 1 }
-            else { break }
+            if i < before.count, removed.contains(i) {
+                result.append(Line(kind: .removed, text: before[i]))
+                i += 1
+            } else if j < after.count, inserted.contains(j) {
+                result.append(Line(kind: .added, text: after[j]))
+                j += 1
+            } else if i < before.count, j < after.count {
+                result.append(Line(kind: .same, text: before[i]))
+                i += 1
+                j += 1
+            } else {
+                break
+            }
         }
         return result
     }

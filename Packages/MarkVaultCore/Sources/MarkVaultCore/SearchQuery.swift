@@ -71,8 +71,11 @@ public struct SearchQuery: Equatable, Sendable {
         var inQuotes = false
         for character in input {
             if character == "\"" || character == "“" || character == "”" {
-                if inQuotes, !current.isEmpty { tokens.append((current, true)) }
-                else if !current.isEmpty { tokens.append((current, false)) }
+                if inQuotes, !current.isEmpty {
+                    tokens.append((current, true))
+                } else if !current.isEmpty {
+                    tokens.append((current, false))
+                }
                 current = ""
                 inQuotes.toggle()
             } else if character.isWhitespace, !inQuotes {
@@ -114,17 +117,32 @@ public struct SearchQuery: Equatable, Sendable {
 extension SearchQuery {
     /// Whether a document passes every filter (not the free-text terms, which the engine ranks).
     public func matchesFilters(_ document: SearchDocument) -> Bool {
+        guard matchesDates(document) else { return false }
+        let title = SearchNormalizer.normalize(document.title)
+        return matchesPathTitleAndTags(document, title: title) && matchesContent(document, title: title)
+    }
+
+    private func matchesDates(_ document: SearchDocument) -> Bool {
         if let after = modifiedAfter, document.modified < after { return false }
         if let before = modifiedBefore, document.modified >= before { return false }
+        return true
+    }
+
+    /// `title` is the document's normalized title.
+    private func matchesPathTitleAndTags(_ document: SearchDocument, title: String) -> Bool {
         let path = SearchNormalizer.normalize(document.relativePath)
         for filter in paths where !path.contains(SearchNormalizer.normalize(filter)) { return false }
-        let title = SearchNormalizer.normalize(document.title)
         for filter in titles where !title.contains(SearchNormalizer.normalize(filter)) { return false }
         let documentTags = document.tags.map(SearchNormalizer.normalize)
         for filter in tags {
             let wanted = SearchNormalizer.normalize(filter)
             guard documentTags.contains(where: { $0 == wanted || $0.hasPrefix(wanted + "/") }) else { return false }
         }
+        return true
+    }
+
+    /// `title` is the document's normalized title.
+    private func matchesContent(_ document: SearchDocument, title: String) -> Bool {
         for flag in has where !document.has(flag) { return false }
         for language in languages {
             let pattern = "(?mi)^[ \\t]*(?:```|~~~)[ \\t]*" + NSRegularExpression.escapedPattern(for: language) + "\\b"
@@ -132,8 +150,9 @@ extension SearchQuery {
         }
         if !excluded.isEmpty {
             let body = SearchNormalizer.normalize(document.text)
-            for word in excluded where body.contains(SearchNormalizer.normalize(word)) || title.contains(SearchNormalizer.normalize(word)) {
-                return false
+            for word in excluded {
+                let normalized = SearchNormalizer.normalize(word)
+                if body.contains(normalized) || title.contains(normalized) { return false }
             }
         }
         return true
@@ -167,7 +186,8 @@ public enum FuzzyMatcher {
         var score = 0, position = 0, previous = -2, streak = 0
         for character in needle {
             guard let found = haystack[position...].firstIndex(of: character) else { return nil }
-            let atWordStart = found == 0 || !haystack[found - 1].isLetter || (haystack[found - 1].isLowercase && haystack[found].isUppercase)
+            let atWordStart = found == 0 || !haystack[found - 1].isLetter
+                || (haystack[found - 1].isLowercase && haystack[found].isUppercase)
             if found == previous + 1 { streak += 1; score += 5 + streak * 2 } else { streak = 0; score -= min(found - previous - 1, 6) }
             if atWordStart { score += 8 }
             previous = found

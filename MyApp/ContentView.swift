@@ -26,7 +26,8 @@ struct ContentView: View {
                 if let second = store.secondarySession, !store.isDistractionFree {
                     HSplitView {
                         DocumentWorkspace(store: store, session: session).id(session.id).frame(minWidth: 380)
-                        DocumentWorkspace(store: store, session: second, secondary: true).id("second-" + second.id.path).frame(minWidth: 380)
+                        DocumentWorkspace(store: store, session: second, secondary: true).id("second-" + second.id.path)
+                            .frame(minWidth: 380)
                     }
                 } else {
                     DocumentWorkspace(store: store, session: session).id(session.id)
@@ -134,7 +135,7 @@ struct ShortcutGuide: View {
     private let fixed: [(LocalizedStringKey, String)] = [
         ("Save", "⌘S"), ("Find in editor", "⌘F"), ("Insert block", "/"), ("Nest list item", "⇥ / ⇧⇥"),
         ("Quick capture", "⌃⌥Space"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"),
-        ("Editor / Live / Split / Preview", "⌥⌘1–4"), ("Keyboard shortcuts", "⌘/"),
+        ("Editor / Live / Split / Preview", "⌥⌘1–4"), ("Keyboard shortcuts", "⌘/")
     ]
 
     var body: some View {

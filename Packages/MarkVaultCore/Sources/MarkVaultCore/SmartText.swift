@@ -12,7 +12,7 @@ public enum SmartText {
         "what", "when", "which", "who", "how", "all", "also", "just", "more", "some", "such", "only", "very", "its", "our",
         "است", "این", "که", "را", "با", "در", "به", "از", "برای", "یک", "هم", "آن", "می", "شود", "کرد", "بود", "ها", "های",
         "في", "من", "على", "إلى", "عن", "هذا", "هذه", "التي", "الذي", "كان", "مع",
-        "של", "את", "על", "זה", "עם", "הוא", "היא", "לא", "גם",
+        "של", "את", "על", "זה", "עם", "הוא", "היא", "לא", "גם"
     ]
 
     private static func plainBody(_ source: String) -> String {
@@ -37,7 +37,10 @@ public enum SmartText {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = text
         let sentences = tokenizer.tokens(for: text.startIndex..<text.endIndex)
-            .map { text[$0].trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression) }
+            .map {
+                text[$0].trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            }
             .filter { $0.split(separator: " ").count >= 4 }
         guard sentences.count > count else { return sentences }
         var frequency: [String: Double] = [:]

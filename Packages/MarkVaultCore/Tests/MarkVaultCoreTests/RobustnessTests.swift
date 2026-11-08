@@ -1,3 +1,5 @@
+// Persian text needs the zero-width non-joiner (U+200C) to be spelled correctly.
+// swiftlint:disable invisible_character
 import Foundation
 import Testing
 @testable import MarkVaultCore
@@ -44,13 +46,14 @@ import Testing
     let inputs = [
         "",                                                           // empty
         String(repeating: "x", count: 1_000_000),                     // one huge line
-        String(repeating: "- a\n", count: 1) + (1...300).map { String(repeating: "  ", count: $0) + "- level \($0)" }.joined(separator: "\n"),
+        String(repeating: "- a\n", count: 1)
+            + (1...300).map { String(repeating: "  ", count: $0) + "- level \($0)" }.joined(separator: "\n"),
         String(repeating: ">", count: 200) + " deep quote",           // deeply nested quotes
         "| a | b |\n|---|\n| 1 | 2 | 3 | 4 |\n|x\n",                   // malformed table
         "![missing](nope.png) ![remote](https://example.com/x.png) [[unclosed\n```\nunclosed fence",
         "$$\nunclosed math\n\n[^dangling]: note without reference\n> [!UNKNOWNTYPE]",
         "\u{0}\u{1}\u{7F} control \u{202E}override\u{202C} \u{FEFF}bom-in-middle",
-        "---\nunclosed: front matter\n# Heading",
+        "---\nunclosed: front matter\n# Heading"
     ]
     for input in inputs {
         let rendered = MarkdownRenderer.render(input, direction: .auto)
@@ -122,7 +125,7 @@ private let corpus: [(name: String, text: String)] = [
     | English | فارسی | עברית |
     |---|---|---|
     | one | یک | אחת |
-    """),
+    """)
 ]
 
 @Test func corpusRendersWithCorrectDirectionsAndLTRCode() {
@@ -149,7 +152,9 @@ private let corpus: [(name: String, text: String)] = [
     let tasks = TaskParser.tasks(in: corpus[0].text, url: url)
     #expect(tasks.map(\.done) == [false, true])
     #expect(tasks[0].due != nil)
-    let docs = corpus.map { SearchDocument(url: URL(fileURLWithPath: "/v/\($0.name).md"), title: $0.name, relativePath: "\($0.name).md", text: $0.text) }
+    let docs = corpus.map {
+        SearchDocument(url: URL(fileURLWithPath: "/v/\($0.name).md"), title: $0.name, relativePath: "\($0.name).md", text: $0.text)
+    }
     #expect(SearchEngine.search("یادداشت", in: docs).first?.url.lastPathComponent == "Persian.md")
     #expect(SearchEngine.search("ملاحظات", in: docs).first?.url.lastPathComponent == "Arabic.md")
     #expect(SearchEngine.search("פגישה", in: docs).first?.url.lastPathComponent == "Hebrew.md")
@@ -184,7 +189,10 @@ private let corpus: [(name: String, text: String)] = [
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let index = try SearchIndexStore(url: directory.appendingPathComponent("perf.sqlite"))
-    let rows = texts.enumerated().map { (path: "/v/\($0.offset).md", title: "Note \($0.offset)", modified: Date(), size: $0.element.utf8.count, text: $0.element) }
+    let rows = texts.enumerated().map {
+        SearchIndexStore.Entry(path: "/v/\($0.offset).md", title: "Note \($0.offset)", modified: Date(),
+                               size: $0.element.utf8.count, text: $0.element)
+    }
     let start = clock.now
     try await index.upsert(rows)
     let candidates = try await index.candidates(for: SearchQuery.parse("topic7"))
@@ -193,7 +201,10 @@ private let corpus: [(name: String, text: String)] = [
     #expect(candidates?.count == 200)
     #expect(indexTime < .seconds(60))
 
-    let files = (0..<10_000).map { VaultFile(url: URL(fileURLWithPath: "/v/Note \($0).md"), title: "Note \($0)", relativePath: "Note \($0).md", modified: .now, size: 1) }
+    let files = (0..<10_000).map {
+        VaultFile(url: URL(fileURLWithPath: "/v/Note \($0).md"), title: "Note \($0)", relativePath: "Note \($0).md",
+                  modified: .now, size: 1)
+    }
     let linkTime = clock.measure {
         let links = LinkIndex(files: files, root: URL(fileURLWithPath: "/v"))
         for i in 0..<10_000 { _ = links.resolve("Note \(i + 1)", from: files[i].url) }
@@ -260,9 +271,24 @@ private let corpus: [(name: String, text: String)] = [
 }
 
 @Test func fastFrontMatterFieldsMatchFullParse() {
-    for source in ["---\ndir: rtl\ngoal: 500\n---\nbody", "---\r\ndir: \"ltr\"\r\n---\r\n", "no front matter", "---\ndir: rtl\nnever closed",
-                   "", "---", "--- \ndir: rtl\n---\n", "\u{FEFF}---\ndir: rtl\n---\n"] {
+    for source in ["---\ndir: rtl\ngoal: 500\n---\nbody", "---\r\ndir: \"ltr\"\r\n---\r\n", "no front matter",
+                   "---\ndir: rtl\nnever closed", "", "---", "--- \ndir: rtl\n---\n", "\u{FEFF}---\ndir: rtl\n---\n"] {
         #expect(FrontMatter.fields(in: source) == FrontMatter(source).fields, "\(source.debugDescription)")
     }
     #expect(WritingStats.goal(in: "---\ngoal: 500 words\n---\n") == 500)
 }
+
+@Test func printedPagesKeepBackgroundsCodeBlocksAndBundledFonts() {
+    let html = MarkdownRenderer.render("- [x] done\n\n```swift\nlet a = \"سلام\"\n```\n").html
+    // Checked task boxes and code shading are backgrounds; they must print.
+    #expect(html.contains("print-color-adjust:exact"))
+    // The language label and its code are one unbreakable block on paper.
+    #expect(html.contains("<div class=\"code-block\"><div class=\"code-label\""))
+    #expect(html.contains(".code-block,"))
+    #expect(html.contains("</code></pre></div>"))
+    // Bundled Arabic-script and Hebrew fonts come first (limited to those scripts by unicode-range), which gives
+    // exported PDFs a searchable text layer.
+    #expect(html.contains("font-family:\"Vazirmatn\",\"Noto Sans Hebrew\",-apple-system"))
+    #expect(html.contains("font-family:\"Vazirmatn\",ui-monospace"))
+}
+// swiftlint:enable invisible_character

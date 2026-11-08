@@ -131,7 +131,8 @@ struct GraphView: View {
                          with: .color(color.opacity(dimmed ? 0.2 : 0.9)))
             // Labels when zoomed in, for the focused neighbourhood, or for matches.
             if scale > 0.8 || index == focus || neighbours.contains(index) || isCurrent || (!filter.isEmpty && matches(index)) {
-                let label = Text(nodes[index].title).font(.system(size: UIScale.shared.scaled(10.5))).foregroundStyle(dimmed ? .tertiary : .primary)
+                let label = Text(nodes[index].title).font(.system(size: UIScale.shared.scaled(10.5)))
+                    .foregroundStyle(dimmed ? .tertiary : .primary)
                 context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 8), anchor: .center)
             }
         }

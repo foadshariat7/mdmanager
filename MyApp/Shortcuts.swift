@@ -199,7 +199,7 @@ struct ShortcutSettings: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Read what we need from the event here; only plain values cross into the main actor.
             let keyCode = event.keyCode
-            let plain = event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+            let plain = event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
             let value = Shortcuts.value(from: event)
             let consumed = MainActor.assumeIsolated { record(keyCode: keyCode, plain: plain, value: value) }
             return consumed ? nil : event

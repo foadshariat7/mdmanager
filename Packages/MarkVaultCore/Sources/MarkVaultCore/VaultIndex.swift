@@ -263,11 +263,11 @@ public enum SearchEngine {
         guard !terms.isEmpty else {
             guard !query.isEmpty else { return [] }
             return filtered.sorted { $0.modified > $1.modified }.map { document in
-                let first = ProseScanner.lines(of: FrontMatter(document.text).body).enumerated()
-                    .first { !$0.element.trimmingCharacters(in: .whitespaces).isEmpty }
+                let lines = ProseScanner.lines(of: FrontMatter(document.text).body)
+                let first = lines.firstIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                 return SearchHit(url: document.url, titleMatch: false, count: 0,
-                                 snippet: first.map { String($0.element).trimmingCharacters(in: .whitespaces) } ?? "",
-                                 line: (first?.offset ?? 0) + 1 + FrontMatter(document.text).bodyLineOffset)
+                                 snippet: first.map { String(lines[$0]).trimmingCharacters(in: .whitespaces) } ?? "",
+                                 line: (first ?? 0) + 1 + FrontMatter(document.text).bodyLineOffset)
             }
         }
         var hits: [SearchHit] = []

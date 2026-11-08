@@ -16,6 +16,29 @@ public actor SearchIndexStore {
         public let text: String
     }
 
+    /// A note to add or replace in the index.
+    public struct Entry: Sendable {
+        /// The note's file path; the index key.
+        public let path: String
+        /// The note's title, indexed for title matches.
+        public let title: String
+        /// Modification date of the indexed text.
+        public let modified: Date
+        /// File size in bytes of the indexed text.
+        public let size: Int
+        /// The note's original, unnormalized text.
+        public let text: String
+
+        /// Creates an entry for `upsert(_:)`.
+        public init(path: String, title: String, modified: Date, size: Int, text: String) {
+            self.path = path
+            self.title = title
+            self.modified = modified
+            self.size = size
+            self.text = text
+        }
+    }
+
     /// SQLite failures, carrying SQLite's error message.
     public enum IndexError: Error, LocalizedError {
         /// The database could not be opened, or a statement failed.
@@ -73,7 +96,7 @@ public actor SearchIndexStore {
     }
 
     /// Adds or replaces notes in one transaction.
-    public func upsert(_ notes: [(path: String, title: String, modified: Date, size: Int, text: String)]) throws {
+    public func upsert(_ notes: [Entry]) throws {
         guard let db, !notes.isEmpty else { return }
         try Self.execute(db, "BEGIN")
         do {

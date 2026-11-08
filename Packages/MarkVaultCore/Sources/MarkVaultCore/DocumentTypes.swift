@@ -81,7 +81,8 @@ public struct FrontMatter: Sendable {
     /// The inline `tags:` field (`[a, b]` or `a, b`) split on commas, with brackets and quotes removed.
     public var tags: [String] {
         (fields["tags"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) }
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) }
             .filter { !$0.isEmpty }
     }
 
@@ -153,7 +154,8 @@ public struct FrontMatter: Sendable {
         let needsQuotes = trimmed.isEmpty || trimmed.contains(": ") || trimmed.hasPrefix("#") || trimmed.hasPrefix("-")
             || trimmed.hasPrefix("{") || trimmed.hasPrefix("\"") || trimmed.hasPrefix("'") || trimmed.hasSuffix(":")
             || ["yes", "no", "true", "false", "null", "~", "on", "off"].contains(trimmed.lowercased())
-        return needsQuotes ? "\"" + trimmed.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" : trimmed
+        guard needsQuotes else { return trimmed }
+        return "\"" + trimmed.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     private static func update(_ key: String, value: String?, in source: String) -> String {

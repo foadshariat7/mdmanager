@@ -17,7 +17,8 @@ enum GitService {
 
     /// Real Git binaries (not the /usr/bin shim, which may prompt to install tools).
     static var executable: URL? {
-        ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"]
+        ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+                "/opt/homebrew/bin/git", "/usr/local/bin/git"]
             .map(URL.init(fileURLWithPath:)).first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 

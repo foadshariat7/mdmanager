@@ -10,7 +10,7 @@ enum SpotlightIndexer {
     static let domain = "com.markvault.notes"
     private static let logger = Logger(subsystem: "MarkVault", category: "Spotlight")
 
-    static func index(_ notes: [(file: VaultFile, text: String, tags: [String])]) {
+    static func index(_ notes: [SpotlightNote]) {
         guard !notes.isEmpty else { return }
         let items = notes.map { note -> CSSearchableItem in
             let attributes = CSSearchableItemAttributeSet(contentType: UTType(filenameExtension: "md") ?? .plainText)
@@ -43,8 +43,11 @@ enum FinderTags {
         let current = (try? url.resourceValues(forKeys: [.tagNamesKey]).tagNames) ?? []
         var tags = current.filter { !names.values.contains($0) }
         if let label, let name = names[label] { tags.append(name) }
-        do { try (url as NSURL).setResourceValue(tags, forKey: .tagNamesKey) }
-        catch { Logger(subsystem: "MarkVault", category: "Tags").error("Finder tag not set: \(error.localizedDescription, privacy: .public)") }
+        do {
+            try (url as NSURL).setResourceValue(tags, forKey: .tagNamesKey)
+        } catch {
+            Logger(subsystem: "MarkVault", category: "Tags").error("Finder tag not set: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }
 
@@ -151,7 +154,8 @@ extension LibraryStore {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "MarkVaultAppGroup") as? String,
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return }
         let queue = container.appendingPathComponent("ShareQueue", isDirectory: true)
-        guard let items = try? FileManager.default.contentsOfDirectory(at: queue, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        guard let items = try? FileManager.default.contentsOfDirectory(at: queue,
+                includingPropertiesForKeys: [.creationDateKey]) else { return }
         let ordered = items.filter { $0.pathExtension == "txt" }.sorted {
             ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
                 < ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
@@ -162,4 +166,11 @@ extension LibraryStore {
             if await capture(text, asTask: false) { try? FileManager.default.removeItem(at: item) }
         }
     }
+}
+
+/// A note to add to Spotlight.
+struct SpotlightNote {
+    let file: VaultFile
+    let text: String
+    let tags: [String]
 }

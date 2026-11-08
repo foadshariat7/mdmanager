@@ -3,7 +3,8 @@ import Foundation
 /// Fills `{{title}}`, `{{date}}`, `{{time}}`, `{{weekday}}`, and `{{clipboard}}` in note templates.
 /// Dates are ISO (`2026-11-08`) so they sort and link well in any language.
 public enum TemplateEngine {
-    /// Replaces `{{key}}` and `{{ key }}` placeholders; `{{date}}` is an ISO Gregorian date and `{{weekday}}` uses `locale`. Unknown placeholders stay.
+    /// Replaces `{{key}}` and `{{ key }}` placeholders; `{{date}}` is an ISO Gregorian date and `{{weekday}}` uses `locale`.
+    /// Unknown placeholders stay.
     public static func expand(_ template: String, title: String, date: Date = .now, clipboard: String = "",
                               calendar: Calendar = .current, locale: Locale = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
@@ -17,7 +18,7 @@ public enum TemplateEngine {
             "date": DailyNote.name(for: date, calendar: calendar),
             "time": String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0),
             "weekday": formatter.string(from: date),
-            "clipboard": clipboard,
+            "clipboard": clipboard
         ]
         var result = template
         for (key, value) in values {

@@ -26,7 +26,8 @@ public enum EditorCommands {
         // Already wrapped inside the selection: **bold** selected → bold.
         if selected.hasPrefix(prefix), selected.hasSuffix(suffix), (selected as NSString).length >= p + s {
             let inner = (selected as NSString).substring(with: NSRange(location: p, length: (selected as NSString).length - p - s))
-            return TextEdit(range: selection, replacement: inner, selection: NSRange(location: selection.location, length: (inner as NSString).length))
+            return TextEdit(range: selection, replacement: inner,
+                            selection: NSRange(location: selection.location, length: (inner as NSString).length))
         }
         // Wrapped just outside the selection: **[bold]** → bold.
         if selection.location >= p, NSMaxRange(selection) + s <= ns.length,
@@ -100,8 +101,11 @@ public enum EditorCommands {
             let before = (lines[index] as NSString).length
             if outdent {
                 let leading = lines[index].prefix { $0 == " " || $0 == "\t" }
-                if leading.hasPrefix("\t") { lines[index].removeFirst() }
-                else { lines[index].removeFirst(min(leading.count, indentUnit.count)) }
+                if leading.hasPrefix("\t") {
+                    lines[index].removeFirst()
+                } else {
+                    lines[index].removeFirst(min(leading.count, indentUnit.count))
+                }
             } else {
                 lines[index] = indentUnit + lines[index]
             }
@@ -202,13 +206,26 @@ public enum TableEditor {
     /// Table edits: reformat, add a row below or a column after the caret, or delete the caret's row or column.
     public enum Change: Sendable { case format, addRowBelow, addColumnAfter, deleteRow, deleteColumn }
 
+    /// Where the caret is in a table: the table's line range plus the caret's row and column.
+    public struct Location: Equatable, Sendable {
+        /// UTF-16 range of the table's lines, without the last line's terminator.
+        public let range: NSRange
+        /// Caret row: 0 = header, 1 = delimiter, 2 and up = body rows.
+        public let row: Int
+        /// Caret column, counting from 0.
+        public let column: Int
+    }
+
     /// The table around `location`, as a line range plus the caret's row (0 = header, 1 = delimiter) and column.
-    public static func locate(in text: String, at location: Int) -> (range: NSRange, row: Int, column: Int)? {
+    public static func locate(in text: String, at location: Int) -> Location? {
         let ns = text as NSString
         let lines = ProseScanner.splitLines(text)
         var offsets: [Int] = []
         var offset = 0
-        for line in lines { offsets.append(offset); offset += (line.content as NSString).length + (line.terminator as NSString).length }
+        for line in lines {
+            offsets.append(offset)
+            offset += (line.content as NSString).length + (line.terminator as NSString).length
+        }
         guard let current = offsets.lastIndex(where: { $0 <= location }), isTableLine(lines[current].content) else { return nil }
         var first = current, last = current
         while first > 0, isTableLine(lines[first - 1].content) { first -= 1 }
@@ -217,8 +234,9 @@ public enum TableEditor {
         let end = last + 1 < offsets.count ? offsets[last + 1] - (lines[last].terminator as NSString).length : ns.length
         let caretInLine = location - offsets[current]
         let prefix = (lines[current].content as NSString).substring(to: min(caretInLine, (lines[current].content as NSString).length))
-        let column = max(0, prefix.filter { $0 == "|" }.count - (lines[current].content.trimmingCharacters(in: .whitespaces).hasPrefix("|") ? 1 : 0))
-        return (NSRange(location: offsets[first], length: end - offsets[first]), current - first, column)
+        let leadingPipe = lines[current].content.trimmingCharacters(in: .whitespaces).hasPrefix("|") ? 1 : 0
+        let column = max(0, prefix.filter { $0 == "|" }.count - leadingPipe)
+        return Location(range: NSRange(location: offsets[first], length: end - offsets[first]), row: current - first, column: column)
     }
 
     /// Parses a pipe-table block, or returns nil if its second line is not a delimiter row. Rows are fit to the header's width.
@@ -238,7 +256,8 @@ public enum TableEditor {
         var widths = (0..<columns).map { max(3, table.header[$0].count) }
         for row in table.rows { for column in 0..<columns { widths[column] = max(widths[column], row[column].count) } }
         func line(_ cells: [String]) -> String {
-            "| " + (0..<columns).map { cells[$0] + String(repeating: " ", count: widths[$0] - cells[$0].count) }.joined(separator: " | ") + " |"
+            let padded = (0..<columns).map { cells[$0] + String(repeating: " ", count: widths[$0] - cells[$0].count) }
+            return "| " + padded.joined(separator: " | ") + " |"
         }
         let delimiter = "| " + (0..<columns).map { column -> String in
             let raw = table.alignments[column]
@@ -276,9 +295,12 @@ public enum TableEditor {
         let rendered = render(table)
         // Caret: start of the first cell of the affected row.
         let renderedLines = rendered.components(separatedBy: "\n")
-        let targetRow = change == .addRowBelow ? min(max(2, found.row + 1), renderedLines.count - 1) : min(found.row, renderedLines.count - 1)
+        let targetRow = change == .addRowBelow
+            ? min(max(2, found.row + 1), renderedLines.count - 1)
+            : min(found.row, renderedLines.count - 1)
         let caret = found.range.location + renderedLines.prefix(targetRow).reduce(0) { $0 + ($1 as NSString).length + 1 } + 2
-        return TextEdit(range: found.range, replacement: rendered, selection: NSRange(location: min(caret, found.range.location + (rendered as NSString).length), length: 0))
+        let selection = NSRange(location: min(caret, found.range.location + (rendered as NSString).length), length: 0)
+        return TextEdit(range: found.range, replacement: rendered, selection: selection)
     }
 
     static func cells(_ line: String) -> [String] {
@@ -288,8 +310,12 @@ public enum TableEditor {
         // Split on unescaped pipes.
         var cells: [String] = [], current = "", escaped = false
         for character in trimmed {
-            if character == "|", !escaped { cells.append(current.trimmingCharacters(in: .whitespaces)); current = "" }
-            else { current.append(character) }
+            if character == "|", !escaped {
+                cells.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(character)
+            }
             escaped = character == "\\" && !escaped
         }
         cells.append(current.trimmingCharacters(in: .whitespaces))

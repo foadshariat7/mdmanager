@@ -9200,6 +9200,28 @@
         }
       }
     },
+    "Notes over 8 MB open normally but are left out of search, tags, links, and tasks.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُفتح الملاحظات التي يزيد حجمها على 8 ميغابايت بشكل عادي، لكنها لا تُضمَّن في البحث والوسوم والروابط والمهام."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یادداشت‌های بزرگ‌تر از ۸ مگابایت عادی باز می‌شوند اما در جستجو، برچسب‌ها، پیوندها و کارها لحاظ نمی‌شوند."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתקים גדולים מ־8 MB נפתחים כרגיל, אבל אינם נכללים בחיפוש, בתגיות, בקישורים ובמשימות."
+          }
+        }
+      }
+    },
     "Notes without a direction": {
       "localizations": {
         "ar": {

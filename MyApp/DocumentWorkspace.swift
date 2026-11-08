@@ -89,10 +89,13 @@ struct DocumentWorkspace: View {
                     .menuStyle(.borderlessButton).fixedSize().help("Copy as")
                 Button { PresentationController.present(session: session, theme: store.theme) } label: {
                     Image(systemName: "play.rectangle")
-                }.buttonStyle(.plain).accessibilityLabel(Text("Start presentation")).help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
-                Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }.accessibilityLabel(Text("Version history"))
+                }.buttonStyle(.plain).accessibilityLabel(Text("Start presentation"))
+                .help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
+                Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .accessibilityLabel(Text("Version history"))
                     .buttonStyle(.plain).help("Version history (⌥⌘Y)")
-                Button { store.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }.accessibilityLabel(Text("Toggle outline"))
+                Button { store.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
+                    .accessibilityLabel(Text("Toggle outline"))
                     .buttonStyle(.plain).help("Toggle outline")
             }
             .foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 15)
@@ -267,7 +270,8 @@ private struct ConflictBanner: View {
     @State private var showComparison = false
     var body: some View {
         HStack {
-            Label("This note changed on disk. Your writing is safe in recovery.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+            Label("This note changed on disk. Your writing is safe in recovery.",
+                    systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                 .font(.caption)
             Spacer()
             Button("Compare") { showComparison = true }
@@ -280,8 +284,18 @@ private struct ConflictBanner: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Resolve changes").font(.title2.bold())
                     HSplitView {
-                        VStack { Text("Your writing").bold(); ScrollView { Text(session.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) } }
-                        VStack { Text("On disk").bold(); ScrollView { Text(session.conflict?.text ?? "").textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) } }
+                        VStack {
+                            Text("Your writing").bold()
+                            ScrollView {
+                                Text(session.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        VStack {
+                            Text("On disk").bold()
+                            ScrollView {
+                                Text(session.conflict?.text ?? "").textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                     Button("Done") { showComparison = false }.keyboardShortcut(.cancelAction)
                 }.padding(24).frame(width: 800, height: 520)

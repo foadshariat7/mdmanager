@@ -1,3 +1,5 @@
+// Persian text needs the zero-width non-joiner (U+200C) to be spelled correctly.
+// swiftlint:disable invisible_character
 import Foundation
 
 enum WelcomeNotes {
@@ -137,3 +139,4 @@ enum WelcomeNotes {
         """)
     ]
 }
+// swiftlint:enable invisible_character

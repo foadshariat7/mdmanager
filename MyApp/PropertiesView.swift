@@ -91,7 +91,8 @@ struct PropertiesView: View {
         } label: {
             HStack(spacing: 4) {
                 Text(title).font(.caption.bold())
-                if sortKey == key { Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: UIScale.shared.scaled(8), weight: .bold)) }
+                if sortKey == key { Image(systemName: ascending ? "chevron.up" : "chevron.down")
+                        .font(.system(size: UIScale.shared.scaled(8), weight: .bold)) }
             }.frame(width: width - 16, alignment: .leading)
         }
         .buttonStyle(.plain).padding(.horizontal, 8)

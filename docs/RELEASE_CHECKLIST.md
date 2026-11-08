@@ -23,7 +23,7 @@
 - [ ] Entitlements reviewed: App Sandbox, user-selected files read/write, printing, outgoing network (used only
       for the opt-in "Show images from the web" setting; explain this in review notes)
 - [ ] Privacy nutrition label: **Data Not Collected**
-- [ ] Run SwiftLint (`brew install swiftlint`, then `swiftlint` at the repo root); not available on the build Mac
+- [ ] `swiftlint` at the repo root reports 0 violations (rules and their reasons are in `.swiftlint.yml`)
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`) declaring UserDefaults use (reason CA92.1) and file timestamp
       APIs (reason C617.1) — add before submission
 - [ ] Screenshots per README checklist (light, dark, RTL, mirrored UI)

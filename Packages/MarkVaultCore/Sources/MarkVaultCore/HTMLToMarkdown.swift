@@ -253,7 +253,8 @@ public enum FindReplace {
     }
 
     /// Replaces every match. With `regex`, the template may use $1, $2… for groups; otherwise it is literal.
-    public static func replaceAll(in text: String, query: FindQuery, with template: String) -> Result<(text: String, count: Int), FindError> {
+    public static func replaceAll(in text: String, query: FindQuery,
+                                  with template: String) -> Result<(text: String, count: Int), FindError> {
         query.expression().map { expression in
             let ns = text as NSString
             let range = NSRange(location: 0, length: ns.length)

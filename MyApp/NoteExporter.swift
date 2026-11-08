@@ -207,6 +207,8 @@ final class OffscreenPage: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        // Checked task boxes, code shading, and callouts are backgrounds; WebKit drops them when printing otherwise.
+        configuration.preferences.shouldPrintBackgrounds = true
         if let assets { configuration.setURLSchemeHandler(assets, forURLScheme: "vault-asset") }
         configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)

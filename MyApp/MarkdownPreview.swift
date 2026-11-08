@@ -165,8 +165,11 @@ struct MarkdownPreview: NSViewRepresentable {
             if navigationAction.navigationType == .linkActivated {
                 // In-page anchors (footnotes, headings) scroll within the preview.
                 if url.scheme == "about", url.fragment != nil { decisionHandler(.allow); return }
-                if ["https", "http", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
-                else if ["vault-note", "vault-tag", "vault-task", "vault-copy"].contains(url.scheme ?? "") { onVaultLink(url) }
+                if ["https", "http", "mailto"].contains(url.scheme ?? "") {
+                    NSWorkspace.shared.open(url)
+                } else if ["vault-note", "vault-tag", "vault-task", "vault-copy"].contains(url.scheme ?? "") {
+                    onVaultLink(url)
+                }
                 decisionHandler(.cancel)
             } else {
                 decisionHandler(url.scheme == "about" ? .allow : .cancel)

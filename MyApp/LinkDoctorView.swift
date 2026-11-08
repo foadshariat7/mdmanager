@@ -37,7 +37,8 @@ struct LinkDoctorView: View {
                             Section("Files no note uses (\(report.unusedAssets.count))") {
                                 ForEach(report.unusedAssets, id: \.self) { path in
                                     HStack {
-                                        Image(systemName: path.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo").foregroundStyle(.secondary)
+                                        Image(systemName: path.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo")
+                                            .foregroundStyle(.secondary)
                                         Text(path).lineLimit(1).truncationMode(.middle)
                                         Spacer()
                                         Button("Move to Trash") { fix { await store.trashAsset(path) } }
@@ -68,7 +69,9 @@ struct LinkDoctorView: View {
             Spacer()
             if let suggestion = item.suggestion {
                 Button("Link to “\(suggestion)”") {
-                    fix { await store.rewriteNote(item.source, reason: "Before link update") { LinkDoctor.relinking(item, to: suggestion, in: $0) } }
+                    fix { await store.rewriteNote(item.source, reason: "Before link update") {
+                        LinkDoctor.relinking(item, to: suggestion, in: $0)
+                    } }
                 }
             }
             Button("Create Note") { fix { await store.createNote(named: item.target, beside: item.source) } }
@@ -85,11 +88,15 @@ struct LinkDoctorView: View {
             Spacer()
             if let replacement = item.replacement {
                 Button("Use \(replacement)") {
-                    fix { await store.rewriteNote(item.source, reason: "Before link update") { LinkDoctor.fixingImage(item, replacement: replacement, in: $0) } }
+                    fix { await store.rewriteNote(item.source, reason: "Before link update") {
+                        LinkDoctor.fixingImage(item, replacement: replacement, in: $0)
+                    } }
                 }
             }
             Button("Remove Image") {
-                fix { await store.rewriteNote(item.source, reason: "Before link update") { LinkDoctor.fixingImage(item, replacement: nil, in: $0) } }
+                fix { await store.rewriteNote(item.source, reason: "Before link update") {
+                    LinkDoctor.fixingImage(item, replacement: nil, in: $0)
+                } }
             }
         }
     }

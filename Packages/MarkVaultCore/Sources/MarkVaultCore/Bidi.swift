@@ -34,15 +34,17 @@ public enum Bidi {
     // MARK: Per-block direction markers
 
     /// A trailing `{dir=rtl}`, `{dir="ltr"}`, `{dir=auto}`, `{.rtl}`, or `{.ltr}` on a paragraph, heading, or list item.
-    private static let marker = try? NSRegularExpression(pattern: "[ \\t]*\\{\\s*(?:dir\\s*=\\s*[\"“”']?(rtl|ltr|auto)[\"“”']?|\\.(rtl|ltr))\\s*\\}[ \\t]*$",
-                                                          options: .caseInsensitive)
+    private static let marker = try? NSRegularExpression(
+        pattern: "[ \\t]*\\{\\s*(?:dir\\s*=\\s*[\"“”']?(rtl|ltr|auto)[\"“”']?|\\.(rtl|ltr))\\s*\\}[ \\t]*$",
+        options: .caseInsensitive)
 
     /// The direction marker at the end of `line`, and the line without it.
     public static func blockMarker(in line: String) -> (direction: TextDirection, stripped: String)? {
         let range = NSRange(location: 0, length: (line as NSString).length)
         guard let match = marker?.firstMatch(in: line, range: range) else { return nil }
         let ns = line as NSString
-        let value = (match.range(at: 1).location != NSNotFound ? ns.substring(with: match.range(at: 1)) : ns.substring(with: match.range(at: 2))).lowercased()
+        let group = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 2)
+        let value = ns.substring(with: group).lowercased()
         guard let direction = TextDirection(rawValue: value) else { return nil }
         return (direction, ns.replacingCharacters(in: match.range, with: ""))
     }
@@ -87,8 +89,11 @@ public enum Bidi {
         let zero: UInt32 = digits == .persian ? 0x06F0 : 0x0660
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if (0x30...0x39).contains(scalar.value), let mapped = Unicode.Scalar(zero + scalar.value - 0x30) { scalars.append(mapped) }
-            else { scalars.append(scalar) }
+            if (0x30...0x39).contains(scalar.value), let mapped = Unicode.Scalar(zero + scalar.value - 0x30) {
+                scalars.append(mapped)
+            } else {
+                scalars.append(scalar)
+            }
         }
         return String(scalars)
     }

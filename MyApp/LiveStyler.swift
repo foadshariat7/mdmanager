@@ -30,18 +30,49 @@ enum LiveStyler {
     static func style(_ storage: NSTextStorage, caret: Int, fontSize: CGFloat) {
         let text = storage.string as NSString
         let full = NSRange(location: 0, length: text.length)
-        let body = EditorFonts.body(size: fontSize)
-        let mono = EditorFonts.mono(size: fontSize - 1)
-        let hidden = NSFont.systemFont(ofSize: 0.01)
-        let codeBackground = NSColor.secondaryLabelColor.withAlphaComponent(0.09)
-        let caretLine = text.lineRange(for: NSRange(location: min(caret, text.length), length: 0))
-
+        let pass = Pass(storage: storage, fontSize: fontSize,
+                        caretLine: text.lineRange(for: NSRange(location: min(caret, text.length), length: 0)))
         storage.beginEditing()
-        storage.addAttribute(.font, value: body, range: full)
+        storage.addAttribute(.font, value: pass.body, range: full)
         storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: full)
         for key: NSAttributedString.Key in [.backgroundColor, .strikethroughStyle, .underlineStyle, .link] {
             storage.removeAttribute(key, range: full)
         }
+        var fences = FenceTracker()
+        var location = 0
+        while location < text.length {
+            let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+            let lineText = text.substring(with: lineRange).trimmingCharacters(in: .newlines)
+            let line = Line(text: lineText, range: NSRange(location: lineRange.location, length: (lineText as NSString).length))
+            if fences.consume(lineText) {
+                pass.styleFenced(line, lineRange: lineRange)
+                continue
+            }
+            pass.styleBlock(line)
+            pass.styleInline(line)
+        }
+        storage.endEditing()
+    }
+
+    /// One source line: its text and where it sits in the document.
+    private struct Line {
+        let text: String
+        let range: NSRange
+        var full: NSRange { NSRange(location: 0, length: range.length) }
+        /// Converts a range within the line to a document range.
+        func absolute(_ local: NSRange) -> NSRange { NSRange(location: local.location + range.location, length: local.length) }
+    }
+
+    /// Fonts, colours, and the caret line for one styling pass.
+    @MainActor private struct Pass {
+        let storage: NSTextStorage
+        let fontSize: CGFloat
+        let caretLine: NSRange
+        var body: NSFont { EditorFonts.body(size: fontSize) }
+        var mono: NSFont { EditorFonts.mono(size: fontSize - 1) }
+        let hidden = NSFont.systemFont(ofSize: 0.01)
+        let codeBackground = NSColor.secondaryLabelColor.withAlphaComponent(0.09)
 
         /// Hides a syntax marker, or dims it on the line being edited.
         func marker(_ range: NSRange) {
@@ -61,87 +92,83 @@ enum LiveStyler {
             }
         }
 
-        var fences = FenceTracker()
-        var location = 0
-        while location < text.length {
-            let lineRange = text.lineRange(for: NSRange(location: location, length: 0))
-            defer { location = NSMaxRange(lineRange) }
-            let lineText = text.substring(with: lineRange).trimmingCharacters(in: .newlines)
-            let line = NSRange(location: lineRange.location, length: (lineText as NSString).length)
-            func absolute(_ range: NSRange) -> NSRange { NSRange(location: range.location + line.location, length: range.length) }
-            let lineFull = NSRange(location: 0, length: line.length)
-
-            if fences.consume(lineText) {
-                storage.addAttribute(.font, value: mono, range: lineRange)
-                storage.addAttribute(.backgroundColor, value: codeBackground, range: lineRange)
-                if lineText.trimmingCharacters(in: .whitespaces).hasPrefix("```") || lineText.trimmingCharacters(in: .whitespaces).hasPrefix("~~~") {
-                    storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: line)
-                }
-                continue
+        func styleFenced(_ line: Line, lineRange: NSRange) {
+            storage.addAttribute(.font, value: mono, range: lineRange)
+            storage.addAttribute(.backgroundColor, value: codeBackground, range: lineRange)
+            let trimmed = line.text.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: line.range)
             }
+        }
 
-            // Block-level markers.
-            if let match = heading?.firstMatch(in: lineText, range: lineFull) {
+        /// Headings, quotes, tasks, and list markers.
+        func styleBlock(_ line: Line) {
+            if let match = heading?.firstMatch(in: line.text, range: line.full) {
                 let level = match.range(at: 1).length
                 let scale: CGFloat = [1.75, 1.45, 1.22, 1.1, 1.0, 0.95][min(level, 6) - 1]
-                storage.addAttribute(.font, value: NSFont.systemFont(ofSize: fontSize * scale, weight: level <= 2 ? .bold : .semibold), range: line)
-                marker(absolute(match.range))
-            } else if let match = quote?.firstMatch(in: lineText, range: lineFull) {
-                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
-                addTrait(.italicFontMask, to: line)
-                marker(absolute(match.range))
-            } else if let match = task?.firstMatch(in: lineText, range: lineFull) {
-                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: absolute(match.range))
-                if (lineText as NSString).substring(with: match.range(at: 2)).lowercased() == "x" {
-                    let rest = NSRange(location: NSMaxRange(match.range), length: line.length - match.range.length)
-                    storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: absolute(rest))
-                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: absolute(rest))
+                let font = NSFont.systemFont(ofSize: fontSize * scale, weight: level <= 2 ? .bold : .semibold)
+                storage.addAttribute(.font, value: font, range: line.range)
+                marker(line.absolute(match.range))
+            } else if let match = quote?.firstMatch(in: line.text, range: line.full) {
+                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line.range)
+                addTrait(.italicFontMask, to: line.range)
+                marker(line.absolute(match.range))
+            } else if let match = task?.firstMatch(in: line.text, range: line.full) {
+                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: line.absolute(match.range))
+                if (line.text as NSString).substring(with: match.range(at: 2)).lowercased() == "x" {
+                    let rest = line.absolute(NSRange(location: NSMaxRange(match.range), length: line.range.length - match.range.length))
+                    storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: rest)
+                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: rest)
                 }
-            } else if let match = listMarker?.firstMatch(in: lineText, range: lineFull) {
-                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: absolute(match.range))
+            } else if let match = listMarker?.firstMatch(in: line.text, range: line.full) {
+                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: line.absolute(match.range))
             }
+        }
 
-            // Inline code first; its ranges are excluded from other inline styling.
+        /// Inline code first (its ranges are excluded from other styling), then emphasis, links, and tags.
+        func styleInline(_ line: Line) {
             var codeRanges: [NSRange] = []
-            for match in inlineCode?.matches(in: lineText, range: lineFull) ?? [] {
+            for match in inlineCode?.matches(in: line.text, range: line.full) ?? [] {
                 codeRanges.append(match.range)
-                storage.addAttribute(.font, value: mono, range: absolute(match.range(at: 2)))
-                storage.addAttribute(.backgroundColor, value: codeBackground, range: absolute(match.range(at: 2)))
+                storage.addAttribute(.font, value: mono, range: line.absolute(match.range(at: 2)))
+                storage.addAttribute(.backgroundColor, value: codeBackground, range: line.absolute(match.range(at: 2)))
                 let fence = match.range(at: 1).length
-                marker(absolute(NSRange(location: match.range.location, length: fence)))
-                marker(absolute(NSRange(location: NSMaxRange(match.range) - fence, length: fence)))
+                marker(line.absolute(NSRange(location: match.range.location, length: fence)))
+                marker(line.absolute(NSRange(location: NSMaxRange(match.range) - fence, length: fence)))
             }
             func outsideCode(_ range: NSRange) -> Bool { !codeRanges.contains { NSIntersectionRange($0, range).length > 0 } }
-
+            func matches(_ expression: NSRegularExpression?) -> [NSTextCheckingResult] {
+                (expression?.matches(in: line.text, range: line.full) ?? []).filter { outsideCode($0.range) }
+            }
             func styleDelimited(_ expression: NSRegularExpression?, _ apply: (NSRange) -> Void) {
-                for match in expression?.matches(in: lineText, range: lineFull) ?? [] where outsideCode(match.range) {
+                for match in matches(expression) {
                     let delimiter = match.range(at: 1).length
-                    apply(absolute(match.range(at: 2)))
-                    marker(absolute(NSRange(location: match.range.location, length: delimiter)))
-                    marker(absolute(NSRange(location: NSMaxRange(match.range) - delimiter, length: delimiter)))
+                    apply(line.absolute(match.range(at: 2)))
+                    marker(line.absolute(NSRange(location: match.range.location, length: delimiter)))
+                    marker(line.absolute(NSRange(location: NSMaxRange(match.range) - delimiter, length: delimiter)))
                 }
             }
             styleDelimited(bold) { addTrait(.boldFontMask, to: $0) }
             styleDelimited(italic) { addTrait(.italicFontMask, to: $0) }
             styleDelimited(strike) { storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: $0) }
-            styleDelimited(highlight) { storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: $0) }
-
-            for match in wiki?.matches(in: lineText, range: lineFull) ?? [] where outsideCode(match.range) {
-                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: absolute(match.range(at: 2)))
-                marker(absolute(match.range(at: 1)))
-                marker(absolute(match.range(at: 3)))
+            styleDelimited(highlight) {
+                storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: $0)
             }
-            for match in link?.matches(in: lineText, range: lineFull) ?? [] where outsideCode(match.range) {
-                let label = absolute(match.range(at: 2))
+            for match in matches(wiki) {
+                storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: line.absolute(match.range(at: 2)))
+                marker(line.absolute(match.range(at: 1)))
+                marker(line.absolute(match.range(at: 3)))
+            }
+            for match in matches(link) {
+                let label = line.absolute(match.range(at: 2))
                 storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: label)
                 storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: label)
-                marker(absolute(match.range(at: 1)))
-                marker(absolute(match.range(at: 3)))
+                marker(line.absolute(match.range(at: 1)))
+                marker(line.absolute(match.range(at: 3)))
             }
-            for match in tag?.matches(in: lineText, range: lineFull) ?? [] where outsideCode(match.range) {
-                storage.addAttribute(.foregroundColor, value: NSColor.systemOrange, range: absolute(match.range))
+            for match in matches(tag) {
+                storage.addAttribute(.foregroundColor, value: NSColor.systemOrange, range: line.absolute(match.range))
             }
         }
-        storage.endEditing()
     }
 }

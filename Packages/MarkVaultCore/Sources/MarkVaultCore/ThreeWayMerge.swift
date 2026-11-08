@@ -13,6 +13,13 @@ public enum ThreeWayMerge {
         public let conflicts: Int
     }
 
+    /// Matching line indexes in base, mine, and theirs.
+    private struct Anchor {
+        let base: Int
+        let mine: Int
+        let theirs: Int
+    }
+
     /// Opens a conflict region; the local, unsaved lines follow.
     public static let mineMarker = "<<<<<<< Your version"
     /// Separates the local lines from the lines on disk in a conflict region.
@@ -35,12 +42,13 @@ public enum ThreeWayMerge {
         var conflicts = 0
         var bi = 0, mi = 0, ti = 0
         // Walk the base lines both sides kept unchanged; resolve the chunks between them.
-        var anchors: [(Int, Int, Int)] = []
+        var anchors: [Anchor] = []
         for index in b.indices {
-            if let x = toMine[index], let y = toTheirs[index] { anchors.append((index, x, y)) }
+            if let x = toMine[index], let y = toTheirs[index] { anchors.append(Anchor(base: index, mine: x, theirs: y)) }
         }
-        anchors.append((b.count, m.count, t.count))
-        for (anchorB, anchorM, anchorT) in anchors {
+        anchors.append(Anchor(base: b.count, mine: m.count, theirs: t.count))
+        for anchor in anchors {
+            let anchorB = anchor.base, anchorM = anchor.mine, anchorT = anchor.theirs
             let baseChunk = Array(b[bi..<anchorB])
             let mineChunk = Array(m[mi..<anchorM])
             let theirsChunk = Array(t[ti..<anchorT])

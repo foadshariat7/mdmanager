@@ -53,9 +53,7 @@ public enum LinkDoctor {
         var report = Report()
         let index = LinkIndex(files: files, root: root)
         let titles = files.map(\.title)
-        let rootPath = root.standardizedFileURL.path
-        var referenced = Set<String>()
-        let assetsByName = Dictionary(grouping: assets) { ($0 as NSString).lastPathComponent.lowercased() }
+        var scanner = AssetScanner(root: root, assets: assets)
 
         for file in files {
             guard let text = texts[file.url] else { continue }
@@ -65,6 +63,32 @@ public enum LinkDoctor {
                 let suggestion = closest(clean, in: titles)
                 report.brokenLinks.append(BrokenLink(source: file.url, line: link.line, target: link.target, suggestion: suggestion))
             }
+            scanner.scanImages(in: text, of: file)
+            scanner.scanAssetLinks(in: text, of: file)
+        }
+        report.missingImages = scanner.missingImages
+        report.unusedAssets = assets.filter { !scanner.referenced.contains($0) }.sorted()
+        return report
+    }
+
+    /// Collects which assets notes reference, and image embeds whose files are missing.
+    private struct AssetScanner {
+        let root: URL
+        let rootPath: String
+        let assets: [String]
+        let assetsByName: [String: [String]]
+        var referenced = Set<String>()
+        var missingImages: [MissingImage] = []
+
+        init(root: URL, assets: [String]) {
+            self.root = root
+            self.rootPath = root.standardizedFileURL.path
+            self.assets = assets
+            self.assetsByName = Dictionary(grouping: assets) { ($0 as NSString).lastPathComponent.lowercased() }
+        }
+
+        /// Image embeds outside code fences: existing files count as used; others are reported as missing.
+        mutating func scanImages(in text: String, of file: VaultFile) {
             let directory = file.url.deletingLastPathComponent()
             var fences = FenceTracker()
             for (offset, line) in ProseScanner.lines(of: text).enumerated() {
@@ -83,24 +107,27 @@ public enum LinkDoctor {
                         let replacement = candidates.first.map { candidate in
                             LinkRewriter.relativePath(from: directory, to: root.appendingPathComponent(candidate))
                         }
-                        report.missingImages.append(MissingImage(source: file.url, line: offset + 1, path: raw, replacement: replacement))
+                        missingImages.append(MissingImage(source: file.url, line: offset + 1, path: raw, replacement: replacement))
                     }
                 }
             }
-            // Markdown links to assets (e.g. PDFs) also count as uses.
+        }
+
+        /// Markdown links to assets (e.g. PDFs) also count as uses.
+        mutating func scanAssetLinks(in text: String, of file: VaultFile) {
+            let directory = file.url.deletingLastPathComponent()
             for link in WikiLinks.links(in: text) {
                 let target = directory.appendingPathComponent(link.target).standardizedFileURL.path
                 if target.hasPrefix(rootPath + "/") { referenced.insert(String(target.dropFirst(rootPath.count + 1))) }
             }
-            for match in (try? NSRegularExpression(pattern: "\\]\\(<?([^)<>]+?\\.(?:pdf|png|jpe?g|gif|webp|svg|heic))>?\\)", options: .caseInsensitive))?
+            let pattern = "\\]\\(<?([^)<>]+?\\.(?:pdf|png|jpe?g|gif|webp|svg|heic))>?\\)"
+            for match in (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive))?
                 .matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) ?? [] {
                 let raw = (text as NSString).substring(with: match.range(at: 1))
                 let target = directory.appendingPathComponent(raw.removingPercentEncoding ?? raw).standardizedFileURL.path
                 if target.hasPrefix(rootPath + "/") { referenced.insert(String(target.dropFirst(rootPath.count + 1))) }
             }
         }
-        report.unusedAssets = assets.filter { !referenced.contains($0) }.sorted()
-        return report
     }
 
     /// The title with the smallest edit distance, if within about a quarter of the name's length (typos, not guesses).

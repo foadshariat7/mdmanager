@@ -10,14 +10,16 @@ struct NoteBrowser: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(store.activeCollection?.name ?? store.tagFilter.map { "#\($0)" } ?? store.folderFilter?.components(separatedBy: "/").last ?? store.section.title)
+                    Text(store.activeCollection?.name ?? store.tagFilter.map { "#\($0)" } ??
+                            store.folderFilter?.components(separatedBy: "/").last ?? store.section.title)
                         .font(.system(size: UIScale.shared.scaled(22), weight: .semibold, design: .rounded))
                     Text(store.searchHits == nil ? "\(store.visibleFiles.count) notes · a little room to think"
                                                  : "\(store.visibleFiles.count) results for “\(store.query)”")
                         .font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil").font(.system(size: UIScale.shared.scaled(16))) }.accessibilityLabel(Text("New Note"))
+                Button { store.promptForNote() } label: { Image(systemName: "square.and.pencil")
+                        .font(.system(size: UIScale.shared.scaled(16))) }.accessibilityLabel(Text("New Note"))
                     .buttonStyle(.plain).foregroundStyle(VaultStyle.accent).help("New note (⌘N)")
             }.padding(.horizontal, 20).padding(.top, 27).padding(.bottom, 20)
 
@@ -33,7 +35,8 @@ struct NoteBrowser: View {
                         .help("Save this search as a collection").accessibilityLabel(Text("Save search as collection"))
                 }
                 if !store.query.isEmpty {
-                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.accessibilityLabel(Text("Clear search"))
+                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .accessibilityLabel(Text("Clear search"))
                         .buttonStyle(.plain)
                 }
             }
@@ -78,7 +81,8 @@ struct NoteBrowser: View {
                         if let file = item.file {
                             Button { open(file) } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "doc.text").foregroundStyle(store.selectedURL == file.url ? VaultStyle.accent : .secondary)
+                                    Image(systemName: "doc.text")
+                                        .foregroundStyle(store.selectedURL == file.url ? VaultStyle.accent : .secondary)
                                     Text(file.title).lineLimit(1)
                                     if let label = store.labels[file.url.path] { Circle().fill(label.color).frame(width: 7, height: 7) }
                                     Spacer(minLength: 0)
@@ -124,7 +128,10 @@ struct NoteBrowser: View {
                     .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.secondary)
                 if store.isGitRepository {
                     Button { store.commitChanges() } label: {
-                        Label(store.gitChangeCount == 0 ? "Git: clean" : "Commit \(store.gitChangeCount)", systemImage: "arrow.triangle.branch")
+                        let title = store.gitChangeCount == 0
+                            ? String(localized: "Git: clean") : String(localized: "Commit \(store.gitChangeCount)")
+                        Label(title,
+                                systemImage: "arrow.triangle.branch")
                             .font(.system(size: UIScale.shared.scaled(9)))
                     }
                     .buttonStyle(.plain).foregroundStyle(store.gitChangeCount == 0 ? Color.secondary : VaultStyle.accent)
@@ -134,7 +141,8 @@ struct NoteBrowser: View {
                 if !store.largeFiles.isEmpty {
                     Text("· \(store.largeFiles.count) large notes not searchable")
                         .font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.orange)
-                        .help(store.largeFiles.map(\.lastPathComponent).joined(separator: "\n") + "\n\nNotes over 8 MB open normally but are left out of search, tags, links, and tasks.")
+                        .help(store.largeFiles.map(\.lastPathComponent).joined(separator: "\n") + "\n\n"
+                              + String(localized: "Notes over 8 MB open normally but are left out of search, tags, links, and tasks."))
                 }
                 Spacer()
             }.padding(.horizontal, 20).padding(.vertical, 14)
@@ -165,8 +173,11 @@ struct NoteBrowser: View {
 
     private func open(_ file: VaultFile) {
         Task {
-            if let hit = store.searchHits?[file.url]?.hit, hit.line > 0 { await store.open(file.url, line: hit.line) }
-            else { await store.open(file.url) }
+            if let hit = store.searchHits?[file.url]?.hit, hit.line > 0 {
+                await store.open(file.url, line: hit.line)
+            } else {
+                await store.open(file.url)
+            }
         }
     }
 }
@@ -206,11 +217,11 @@ private struct NoteRow: View {
     let file: VaultFile
     let selected: Bool
     let favorite: Bool
-    var label: LabelColor? = nil
-    var git: GitStatus.State? = nil
+    var label: LabelColor?
+    var git: GitStatus.State?
     let tags: [String]
     let card: Bool
-    var hit: SearchHit? = nil
+    var hit: SearchHit?
     var query = ""
     let action: () -> Void
 
@@ -235,19 +246,21 @@ private struct NoteRow: View {
                     .frame(width: 3)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "doc.text").font(.system(size: UIScale.shared.scaled(11))).foregroundStyle(selected ? VaultStyle.accent : .secondary)
+                        Image(systemName: "doc.text").font(.system(size: UIScale.shared.scaled(11)))
+                            .foregroundStyle(selected ? VaultStyle.accent : .secondary)
                         Text(file.title).font(.system(size: UIScale.shared.scaled(12), weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         if let git {
                             Text(git.rawValue).font(.system(size: UIScale.shared.scaled(8), weight: .bold, design: .monospaced))
                                 .foregroundStyle(git == .untracked ? .green : git == .conflicted ? .red : .orange)
-                                .help(git == .untracked ? "New, not in Git yet" : git == .conflicted ? "Merge conflict" : "Changed since the last commit")
+                                .help(git.helpText)
                                 .accessibilityLabel(Text(git == .untracked ? "Not in Git" : "Changed in Git"))
                         }
                         if let label {
                             Circle().fill(label.color).frame(width: 7, height: 7).accessibilityLabel(Text(label.title))
                         }
-                        if favorite { Image(systemName: "star.fill").font(.system(size: UIScale.shared.scaled(9))).foregroundStyle(.orange) }
+                        if favorite { Image(systemName: "star.fill").font(.system(size: UIScale.shared.scaled(9)))
+                                .foregroundStyle(.orange) }
                     }
                     if let hit, !hit.snippet.isEmpty {
                         Text(highlightedSnippet).font(.system(size: UIScale.shared.scaled(10.5))).foregroundStyle(.secondary).lineLimit(2)
@@ -278,5 +291,16 @@ private struct NoteRow: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? VaultStyle.accent.opacity(0.14) : .clear))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+}
+
+private extension GitStatus.State {
+    /// Tooltip for a note's Git badge.
+    var helpText: String {
+        switch self {
+        case .untracked: String(localized: "New, not in Git yet")
+        case .conflicted: String(localized: "Merge conflict")
+        default: String(localized: "Changed since the last commit")
+        }
     }
 }

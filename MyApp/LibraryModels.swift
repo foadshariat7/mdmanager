@@ -333,8 +333,11 @@ struct OutlineItem: Identifiable {
             var leaves: [OutlineItem] = []
             for file in files {
                 let parts = file.relativePath.split(separator: "/")
-                if parts.count > depth + 1 { folders[String(parts[depth]), default: []].append(file) }
-                else { leaves.append(OutlineItem(id: file.url.path, name: file.title, file: file, children: nil)) }
+                if parts.count > depth + 1 {
+                    folders[String(parts[depth]), default: []].append(file)
+                } else {
+                    leaves.append(OutlineItem(id: file.url.path, name: file.title, file: file, children: nil))
+                }
             }
             let folderItems = folders.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { name in
                 OutlineItem(id: prefix + name + "/", name: name, file: nil,
@@ -357,6 +360,21 @@ struct SmartCollection: Codable, Identifiable, Hashable {
         SmartCollection(name: String(localized: "Modified this week"), query: "modified:7d", icon: "calendar"),
         SmartCollection(name: String(localized: "Unchecked tasks"), query: "has:task", icon: "checklist"),
         SmartCollection(name: String(localized: "Swift code"), query: "lang:swift", icon: "swift"),
-        SmartCollection(name: String(localized: "Orphan notes"), query: "is:orphan", icon: "circle.dashed"),
+        SmartCollection(name: String(localized: "Orphan notes"), query: "is:orphan", icon: "circle.dashed")
     ]
+}
+
+/// A note read during a vault refresh, before its facts are computed.
+struct LoadedNote: Sendable {
+    let file: VaultFile
+    let text: String
+    /// Over the indexing size limit: listed, but its text is not indexed.
+    let tooLarge: Bool
+}
+
+/// Where a trashed note or folder went, so Undo can put it back.
+struct TrashedItem {
+    let trashed: URL
+    let original: URL
+    let root: URL
 }

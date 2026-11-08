@@ -43,7 +43,8 @@ struct LibrarySidebar: View {
                     VStack(spacing: 3) {
                         ForEach(LibrarySection.allCases) { section in
                             SidebarRow(title: section.title, icon: section.icon,
-                                       selected: store.section == section && store.folderFilter == nil && store.tagFilter == nil && store.labelFilter == nil,
+                                       selected: store.section == section && store.folderFilter == nil && store.tagFilter == nil &&
+                                           store.labelFilter == nil,
                                        count: count(section)) {
                                 store.section = section
                                 store.folderFilter = nil
@@ -64,7 +65,8 @@ struct LibrarySidebar: View {
                                     if store.activeVault == vault {
                                         Circle().fill(VaultStyle.accent).frame(width: 5, height: 5)
                                     }
-                                }.font(.system(size: UIScale.shared.scaled(12), weight: .medium)).padding(.horizontal, 11).padding(.vertical, 7)
+                                }.font(.system(size: UIScale.shared.scaled(12), weight: .medium)).padding(.horizontal, 11)
+                                .padding(.vertical, 7)
                             }.buttonStyle(.plain)
                         }
                         if !store.folders.isEmpty {
@@ -199,7 +201,8 @@ struct LibrarySidebar: View {
                     Button { store.showPalette = true } label: { Image(systemName: "command") }.accessibilityLabel(Text("Command palette"))
                         .help("Command palette (⌘⇧P)")
                     Spacer()
-                    Button { store.showShortcuts = true } label: { Image(systemName: "questionmark.circle") }.accessibilityLabel(Text("Keyboard shortcuts"))
+                    Button { store.showShortcuts = true } label: { Image(systemName: "questionmark.circle") }
+                        .accessibilityLabel(Text("Keyboard shortcuts"))
                         .help("Keyboard shortcuts")
                 }.buttonStyle(.plain).foregroundStyle(.secondary)
             }

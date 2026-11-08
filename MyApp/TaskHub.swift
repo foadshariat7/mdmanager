@@ -52,12 +52,14 @@ struct TaskHub: View {
             Group(id: "today", title: String(localized: "Today"), tint: VaultStyle.accent,
                   tasks: sorted(open.filter { $0.due.map { calendar.isDate($0, inSameDayAs: today) } ?? false })),
             Group(id: "week", title: String(localized: "Next 7 days"), tint: .orange,
-                  tasks: sorted(open.filter { $0.due.map { $0 > today && $0 < weekEnd && !calendar.isDate($0, inSameDayAs: today) } ?? false })),
+                  tasks: sorted(open.filter { task in
+                      task.due.map { $0 > today && $0 < weekEnd && !calendar.isDate($0, inSameDayAs: today) } ?? false
+                  })),
             Group(id: "later", title: String(localized: "Later"), tint: .secondary,
                   tasks: sorted(open.filter { ($0.due ?? .distantPast) >= weekEnd })),
             Group(id: "someday", title: String(localized: "No date"), tint: .secondary,
                   tasks: sorted(open.filter { $0.due == nil })),
-            Group(id: "done", title: String(localized: "Done"), tint: .secondary, tasks: sorted(tasks.filter(\.done))),
+            Group(id: "done", title: String(localized: "Done"), tint: .secondary, tasks: sorted(tasks.filter(\.done)))
         ]
         return result.filter { !$0.tasks.isEmpty }
     }
@@ -144,7 +146,8 @@ private struct TaskRow: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        if task.highPriority { Image(systemName: "exclamationmark.2").font(.system(size: UIScale.shared.scaled(9), weight: .bold)).foregroundStyle(.red) }
+                        if task.highPriority { Image(systemName: "exclamationmark.2")
+                                .font(.system(size: UIScale.shared.scaled(9), weight: .bold)).foregroundStyle(.red) }
                         Text(task.text.isEmpty ? String(localized: "Untitled task") : task.text)
                             .font(.system(size: UIScale.shared.scaled(12)))
                             .strikethrough(task.done)

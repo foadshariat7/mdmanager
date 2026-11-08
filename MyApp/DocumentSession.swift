@@ -203,14 +203,20 @@ final class DocumentSession: Identifiable {
             // Clear only when nothing newer is pending; typing during the save keeps its own entry.
             if !isDirty { try await recovery.clear(id) }
         } catch VaultError.conflict {
-            do { conflict = try await files.read(id, root: root) }
-            catch { errorMessage = error.localizedDescription }
+            do {
+                conflict = try await files.read(id, root: root)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         } catch { errorMessage = error.localizedDescription }
         isSaving = false
         // Text typed during the save is saved right away (an older, unrelated error no longer blocks this).
         if succeeded, isDirty, conflict == nil { await save() }
     }
+}
 
+// MARK: Versions, conflicts, and recovery
+extension DocumentSession {
     /// Writes a version; failures are shown but never block saving.
     func snapshot(_ value: String, reason: String, minimumInterval: TimeInterval = 0) async {
         do {

@@ -37,8 +37,17 @@ struct MarkdownExtensions {
         var fences = FenceTracker()
         var inFence = [Bool](repeating: false, count: lines.count)
         for index in lines.indices { inFence[index] = fences.consume(lines[index].content) }
+        let defined = extractFootnotes(&lines, inFence: inFence)
+        extractDisplayMath(&lines, inFence: inFence)
+        // Callouts, inline math, and footnote references in prose.
+        for index in lines.indices where !inFence[index] {
+            lines[index].content = replaceInline(in: lines[index].content, defined: defined)
+        }
+        text = ProseScanner.join(lines)
+    }
 
-        // Footnote definitions (and their indented continuation lines) become blank lines.
+    /// Footnote definitions (and their indented continuation lines) become blank lines. Returns the defined ids.
+    private mutating func extractFootnotes(_ lines: inout [SourceLine], inFence: [Bool]) -> Set<String> {
         var definitions: [String: String] = [:]
         var order: [String] = []
         var index = 0
@@ -61,9 +70,12 @@ struct MarkdownExtensions {
             definitions[id] = parts.joined(separator: "\n")
         }
         footnotes = order.map { Footnote(id: $0, text: definitions[$0] ?? "") }
+        return Set(order)
+    }
 
-        // Display math blocks: `$$` on its own line (or `$$…$$` on one line).
-        index = 0
+    /// Display math blocks: `$$` on its own line (or `$$…$$` on one line).
+    private mutating func extractDisplayMath(_ lines: inout [SourceLine], inFence: [Bool]) {
+        var index = 0
         while index < lines.count {
             let trimmed = lines[index].content.trimmingCharacters(in: .whitespaces)
             guard !inFence[index], trimmed.hasPrefix("$$") else { index += 1; continue }
@@ -82,45 +94,48 @@ struct MarkdownExtensions {
             for inner in (index + 1)...end { lines[inner].content = "" }
             index = end + 1
         }
+    }
 
-        // Callouts, inline math, and footnote references in prose.
-        let defined = Set(order)
-        for index in lines.indices where !inFence[index] {
-            var content = lines[index].content
-            if let match = Self.calloutLine?.firstMatch(in: content, range: content.fullRange) {
-                let ns = content as NSString
-                callouts.append(Callout(kind: ns.substring(with: match.range(at: 2)).lowercased(),
-                                        title: ns.substring(with: match.range(at: 3))))
-                content = ns.substring(with: match.range(at: 1))
-                    + String(Self.calloutOpen) + String(callouts.count - 1) + String(Self.calloutClose)
-            }
-            content = ProseScanner.mapProse(content) { prose in
-                var result = prose
-                if result.contains("$"), let regex = Self.inlineMath {
-                    for match in regex.matches(in: result, range: result.fullRange).reversed() {
-                        let tex = (result as NSString).substring(with: match.range(at: 1))
-                        result = (result as NSString).replacingCharacters(in: match.range, with: token(math: tex, display: false))
-                    }
-                }
-                if result.contains("[^"), let regex = Self.footnoteReference {
-                    // Number in reading order first, then replace from the end so ranges stay valid.
-                    var replacements: [(NSRange, Int)] = []
-                    for match in regex.matches(in: result, range: result.fullRange) {
-                        let id = (result as NSString).substring(with: match.range(at: 1))
-                        guard defined.contains(id) else { continue }
-                        if !referenced.contains(id) { referenced.append(id) }
-                        replacements.append((match.range, (referenced.firstIndex(of: id) ?? 0) + 1))
-                    }
-                    for (range, number) in replacements.reversed() {
-                        result = (result as NSString).replacingCharacters(
-                            in: range, with: String(Self.noteOpen) + String(number) + String(Self.noteClose))
-                    }
-                }
-                return result
-            }
-            lines[index].content = content
+    /// One line outside code fences with its callout marker, inline math, and footnote references replaced.
+    private mutating func replaceInline(in line: String, defined: Set<String>) -> String {
+        var content = line
+        if let match = Self.calloutLine?.firstMatch(in: content, range: content.fullRange) {
+            let ns = content as NSString
+            callouts.append(Callout(kind: ns.substring(with: match.range(at: 2)).lowercased(),
+                                    title: ns.substring(with: match.range(at: 3))))
+            content = ns.substring(with: match.range(at: 1))
+                + String(Self.calloutOpen) + String(callouts.count - 1) + String(Self.calloutClose)
         }
-        text = ProseScanner.join(lines)
+        return ProseScanner.mapProse(content) { prose in
+            var result = prose
+            if result.contains("$"), let regex = Self.inlineMath {
+                for match in regex.matches(in: result, range: result.fullRange).reversed() {
+                    let tex = (result as NSString).substring(with: match.range(at: 1))
+                    result = (result as NSString).replacingCharacters(in: match.range, with: token(math: tex, display: false))
+                }
+            }
+            if result.contains("[^"), let regex = Self.footnoteReference {
+                result = replaceFootnoteReferences(in: result, regex: regex, defined: defined)
+            }
+            return result
+        }
+    }
+
+    private mutating func replaceFootnoteReferences(in prose: String, regex: NSRegularExpression, defined: Set<String>) -> String {
+        var result = prose
+        // Number in reading order first, then replace from the end so ranges stay valid.
+        var replacements: [(NSRange, Int)] = []
+        for match in regex.matches(in: result, range: result.fullRange) {
+            let id = (result as NSString).substring(with: match.range(at: 1))
+            guard defined.contains(id) else { continue }
+            if !referenced.contains(id) { referenced.append(id) }
+            replacements.append((match.range, (referenced.firstIndex(of: id) ?? 0) + 1))
+        }
+        for (range, number) in replacements.reversed() {
+            result = (result as NSString).replacingCharacters(
+                in: range, with: String(Self.noteOpen) + String(number) + String(Self.noteClose))
+        }
+        return result
     }
 
     private mutating func token(math tex: String, display: Bool) -> String {
@@ -146,7 +161,8 @@ struct MarkdownExtensions {
         let items = referenced.enumerated().map { offset, id -> String in
             let number = offset + 1
             let body = renderFootnote(footnotes.first { $0.id == id }?.text ?? "")
-            return "<li id=\"fn-\(number)\">\(body) <a class=\"footnote-back\" href=\"#fnref-\(number)\" aria-label=\"Back to text\">↩</a></li>"
+            return "<li id=\"fn-\(number)\">\(body) "
+                + "<a class=\"footnote-back\" href=\"#fnref-\(number)\" aria-label=\"Back to text\">↩</a></li>"
         }
         return output + "<section class=\"footnotes\"><hr><ol>\(items.joined())</ol></section>"
     }
@@ -259,7 +275,7 @@ public enum EmojiShortcodes {
             "package": "📦", "art": "🎨", "music": "🎵", "camera": "📷", "seedling": "🌱", "leaf": "🍃", "herb": "🌿",
             "rose": "🌹", "tulip": "🌷", "cat": "🐱", "dog": "🐶", "red_circle": "🔴", "green_circle": "🟢",
             "large_blue_circle": "🔵", "white_circle": "⚪", "black_circle": "⚫", "stop_sign": "🛑", "no_entry": "⛔",
-            "triangular_flag_on_post": "🚩", "checkered_flag": "🏁", "hash": "#️⃣", "one": "1️⃣", "two": "2️⃣", "three": "3️⃣",
+            "triangular_flag_on_post": "🚩", "checkered_flag": "🏁", "hash": "#️⃣", "one": "1️⃣", "two": "2️⃣", "three": "3️⃣"
         ]
         table.merge(aliases) { _, alias in alias }
         return table

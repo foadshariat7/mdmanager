@@ -55,7 +55,8 @@ struct FindReplaceView: View {
                         ForEach(group.matches) { match in
                             Button { Task { await store.open(group.file.url, line: match.line) } } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text("\(match.line)").monospacedDigit().foregroundStyle(.tertiary).frame(minWidth: 28, alignment: .trailing)
+                                    Text("\(match.line)").monospacedDigit().foregroundStyle(.tertiary)
+                                        .frame(minWidth: 28, alignment: .trailing)
                                     Text(highlighted(match)).lineLimit(2)
                                     Spacer(minLength: 0)
                                 }.contentShape(Rectangle())

@@ -57,7 +57,9 @@ public enum LinkRewriter {
             let raw = ns.substring(with: range)
             guard let replacement = transform(raw.removingPercentEncoding ?? raw, .markdown) else { continue }
             let bracketed = range.location > 0 && ns.substring(with: NSRange(location: range.location - 1, length: 1)) == "<"
-            let encoded = bracketed ? replacement : (replacement.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? replacement)
+            let encoded = bracketed
+                ? replacement
+                : (replacement.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? replacement)
             replacements.append((range, encoded))
         }
         for (range, value) in replacements.sorted(by: { $0.0.location > $1.0.location }) {
