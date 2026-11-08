@@ -100,8 +100,7 @@ public enum ProseScanner {
 public enum TagExtractor {
     // A tag starts after whitespace or punctuation, may contain letters, digits, _, -, / and ZWNJ,
     // and must contain at least one letter (so "#1" and "#123" are not tags).
-    static let pattern = try! NSRegularExpression(
-        pattern: "(?<![\\p{L}\\p{N}_/&#\\]\\)])(?<!\\]\\()#([\\p{L}\\p{N}_][\\p{L}\\p{N}_\\-/\\u200C]*)")
+    static let pattern = SafeRegex("(?<![\\p{L}\\p{N}_/&#\\]\\)])(?<!\\]\\()#([\\p{L}\\p{N}_][\\p{L}\\p{N}_\\-/\\u200C]*)")
 
     public static func tags(in source: String) -> [String] {
         let matter = FrontMatter(source)
@@ -128,9 +127,9 @@ public struct NoteLink: Hashable, Sendable {
 
 public enum WikiLinks {
     public static let scheme = "vault-note"
-    static let pattern = try! NSRegularExpression(pattern: "!?\\[\\[([^\\[\\]|\\n]+?)(?:\\|([^\\[\\]\\n]+?))?\\]\\]")
+    static let pattern = SafeRegex("!?\\[\\[([^\\[\\]|\\n]+?)(?:\\|([^\\[\\]\\n]+?))?\\]\\]")
     // [text](relative/path.md) style links to other notes.
-    static let markdownLink = try! NSRegularExpression(pattern: "\\]\\(<?([^)<>:]+?\\.(?:md|markdown))(?:#[^)>]*)?>?\\)",
+    static let markdownLink = SafeRegex("\\]\\(<?([^)<>:]+?\\.(?:md|markdown))(?:#[^)>]*)?>?\\)",
                                                                   options: .caseInsensitive)
 
     public static func stripAnchor(_ target: String) -> String {

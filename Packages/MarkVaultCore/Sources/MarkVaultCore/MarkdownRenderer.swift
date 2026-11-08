@@ -92,6 +92,11 @@ public enum MarkdownRenderer {
     ///   Pass nil to skip that check.
     public static func render(_ source: String, direction: TextDirection = .auto, options: RenderOptions,
                               noteKeys: Set<String>? = nil) -> RenderedDocument {
+        LargeStack.run { renderOnCurrentThread(NestingGuard.limit(source), direction: direction, options: options, noteKeys: noteKeys) }
+    }
+
+    private static func renderOnCurrentThread(_ source: String, direction: TextDirection, options: RenderOptions,
+                                              noteKeys: Set<String>?) -> RenderedDocument {
         let theme = options.theme
         let matter = FrontMatter(source)
         let extensions = MarkdownExtensions(matter.body)
@@ -251,7 +256,7 @@ public enum MarkdownRenderer {
             }
         }
         let body = extensions.restore(renderNode(document)) { footnote in
-            render(footnote, direction: direction, options: RenderOptions(), noteKeys: noteKeys).bodyHTML
+            renderOnCurrentThread(footnote, direction: direction, options: RenderOptions(), noteKeys: noteKeys).bodyHTML
         }
         let palette: String
         switch theme {

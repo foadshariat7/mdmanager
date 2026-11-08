@@ -64,6 +64,10 @@ public enum DocxWriter {
     /// - Parameter image: returns image bytes for a relative image path (nil to skip the image).
     public static func document(from source: String, direction: TextDirection,
                                 image: @escaping (String) -> Data? = { _ in nil }) -> Data {
+        LargeStack.run { build(NestingGuard.limit(source), direction: direction, image: image) }
+    }
+
+    private static func build(_ source: String, direction: TextDirection, image: @escaping (String) -> Data?) -> Data {
         let extensions = MarkdownExtensions(FrontMatter(source).body)
         var builder = Builder(direction: direction, image: image, extensions: extensions)
         let document = Document(parsing: extensions.text)

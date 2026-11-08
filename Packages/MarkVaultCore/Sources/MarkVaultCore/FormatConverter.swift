@@ -6,6 +6,10 @@ public enum FormatConverter {
     public enum Target: Sendable { case slack, jira, linkedIn }
 
     public static func convert(_ source: String, to target: Target) -> String {
+        LargeStack.run { convertOnCurrentThread(NestingGuard.limit(source), to: target) }
+    }
+
+    private static func convertOnCurrentThread(_ source: String, to target: Target) -> String {
         let document = Document(parsing: FrontMatter(source).body)
         var output = ""
         for block in document.children {
@@ -182,6 +186,10 @@ public enum BlockExtractor {
     /// The `index`-th code block or table (0-based, in document order), or the section under the `index`-th heading.
     /// Code blocks return their contents; tables and sections return their Markdown source.
     public static func source(of kind: Kind, index: Int, in text: String) -> String? {
+        LargeStack.run { sourceOnCurrentThread(of: kind, index: index, in: text) }
+    }
+
+    private static func sourceOnCurrentThread(of kind: Kind, index: Int, in text: String) -> String? {
         let matter = FrontMatter(text)
         let body = matter.body
         let document = Document(parsing: body)
