@@ -101,11 +101,12 @@ struct DocumentWorkspace: View {
                             if !store.isDistractionFree { FormattingBar(session: session) }
                             MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
                                            showLineNumbers: lineNumbers, softWrap: softWrap,
-                                           noteTitles: store.files.map(\.title), typewriter: store.focusMode)
+                                           noteTitles: store.files.map(\.title), typewriter: store.focusMode,
+                                           live: session.mode == .live)
                         }
                         .frame(minWidth: 220)
                     }
-                    if (session.mode != .editor && !store.focusMode) || store.readerMode {
+                    if ((session.mode == .split || session.mode == .preview) && !store.focusMode) || store.readerMode {
                         MarkdownPreview(session: session) { store.followLink($0, from: session.id) }.frame(minWidth: 260)
                     }
                 }

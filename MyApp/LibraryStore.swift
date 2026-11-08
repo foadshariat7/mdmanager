@@ -538,6 +538,53 @@ final class LibraryStore {
         }
     }
 
+    // MARK: Find & replace
+
+    var showFindReplace = false
+
+    /// Current text of every note in scope (open notes include unsaved edits).
+    func findTargets(wholeVault: Bool) -> [(file: VaultFile, text: String)] {
+        let open = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0.text) })
+        if !wholeVault {
+            guard let session, let file = files.first(where: { $0.url == session.id }) else { return [] }
+            return [(file, session.text)]
+        }
+        return files.compactMap { file in (open[file.url] ?? contents[file.url]).map { (file, $0) } }
+    }
+
+    /// Replaces in every note in scope. Each changed note gets a "Before replace" version first.
+    func replaceAll(_ query: FindQuery, with template: String, wholeVault: Bool) async -> (notes: Int, replacements: Int) {
+        guard let root = activeVault?.url else { return (0, 0) }
+        var notes = 0, total = 0
+        var failures: [String] = []
+        for target in findTargets(wholeVault: wholeVault) {
+            do {
+                if let session = sessions.first(where: { $0.id == target.file.url }) {
+                    guard case let .success((text, count)) = FindReplace.replaceAll(in: session.text, query: query, with: template),
+                          count > 0 else { continue }
+                    await session.snapshot(session.text, reason: "Before replace")
+                    session.edit(text)
+                    notes += 1; total += count
+                } else {
+                    let snapshot = try await fileService.read(target.file.url, root: root)
+                    guard case let .success((text, count)) = FindReplace.replaceAll(in: snapshot.text, query: query, with: template),
+                          count > 0 else { continue }
+                    try await history.snapshot(snapshot.text, for: target.file.url, reason: "Before replace")
+                    _ = try await fileService.save(text, at: target.file.url, root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+                    notes += 1; total += count
+                }
+            } catch {
+                failures.append(target.file.title)
+                logger.error("Replace skipped a note: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        if !failures.isEmpty {
+            errorMessage = String(localized: "These notes were not changed: \(failures.joined(separator: ", "))")
+        }
+        scheduleRefresh()
+        return (notes, total)
+    }
+
     /// Handles a link clicked in the preview.
     func followLink(_ url: URL, from source: URL) {
         if url.scheme == "vault-task", let session = sessions.first(where: { $0.id == source }) {

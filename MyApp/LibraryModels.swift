@@ -60,10 +60,11 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 }
 
 enum WorkspaceMode: String, CaseIterable {
-    case editor = "Editor", split = "Split", preview = "Preview"
+    case editor = "Editor", live = "Live", split = "Split", preview = "Preview"
     var title: String {
         switch self {
         case .editor: String(localized: "Editor")
+        case .live: String(localized: "Live")
         case .split: String(localized: "Split")
         case .preview: String(localized: "Preview")
         }
@@ -71,6 +72,7 @@ enum WorkspaceMode: String, CaseIterable {
     var icon: String {
         switch self {
         case .editor: "square.and.pencil"
+        case .live: "text.word.spacing"
         case .split: "rectangle.split.2x1"
         case .preview: "doc.richtext"
         }

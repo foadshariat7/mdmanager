@@ -12,6 +12,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var noteTitles: [String] = []
     /// Focus mode: narrow measure and the caret line kept in the middle of the view.
     var typewriter = false
+    /// Live mode: Markdown styled in place, markers hidden away from the caret.
+    var live = false
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session) }
 
@@ -57,6 +59,19 @@ struct MarkdownEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? VaultTextView else { return }
         text.noteTitles = noteTitles
+        context.coordinator.fontSize = fontSize
+        if context.coordinator.live != live {
+            context.coordinator.live = live
+            context.coordinator.highlight()
+        }
+        if text.saveAsset == nil {
+            let session = session
+            text.saveAsset = { data, name, ext in
+                try await FileService().saveAsset(data, name: session.title + " " + name, fileExtension: ext,
+                                                  beside: session.id, root: session.root)
+            }
+            text.reportError = { session.errorMessage = $0.localizedDescription }
+        }
         if text.isEditable == session.isReadOnly { text.isEditable = !session.isReadOnly }
         context.coordinator.typewriter = typewriter
         if text.string != session.text {
@@ -85,8 +100,11 @@ struct MarkdownEditor: NSViewRepresentable {
     }
 
     private func configure(_ text: VaultTextView, scroll: NSScrollView, coordinator: Coordinator, forceDirection: Bool = false) {
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular)
-        if text.font != font { text.font = font; coordinator.highlight() }
+        let font = live ? NSFont.systemFont(ofSize: fontSize) : NSFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular)
+        if text.typingAttributes[.font] as? NSFont != font {
+            text.typingAttributes[.font] = font
+            coordinator.highlight()
+        }
         text.textColor = .labelColor
         text.backgroundColor = .textBackgroundColor
         text.insertionPointColor = .controlAccentColor
@@ -120,6 +138,9 @@ struct MarkdownEditor: NSViewRepresentable {
         var lastRequest: LineRequest?
         var typewriter = false
         var wasTypewriter = false
+        var live = false
+        var fontSize = 17.0
+        private var styledCaretLine: NSRange?
         var lastPreviewScroll: ScrollRequest?
         /// While following the preview, don't publish the editor position back to it.
         private var followingPreviewUntil = Date.distantPast
@@ -205,6 +226,12 @@ struct MarkdownEditor: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
+            // Live mode reveals markers on the caret's line, so restyle when the caret changes lines.
+            if live, let textView, !highlighting {
+                let ns = textView.string as NSString
+                let line = ns.lineRange(for: NSRange(location: min(textView.selectedRange().location, ns.length), length: 0))
+                if line != styledCaretLine { highlight() }
+            }
             guard typewriter else { return }
             DispatchQueue.main.async { [weak self] in self?.centerCaret() }
         }
@@ -231,7 +258,15 @@ struct MarkdownEditor: NSViewRepresentable {
             highlighting = true
             defer { highlighting = false }
             let full = NSRange(location: 0, length: storage.length)
+            if live, storage.length < LiveStyler.maxLength {
+                let caret = textView.selectedRange().location
+                LiveStyler.style(storage, caret: caret, fontSize: fontSize)
+                styledCaretLine = (textView.string as NSString).lineRange(for: NSRange(location: min(caret, storage.length), length: 0))
+                return
+            }
             storage.beginEditing()
+            storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular), range: full)
+            for key: NSAttributedString.Key in [.backgroundColor, .strikethroughStyle, .underlineStyle] { storage.removeAttribute(key, range: full) }
             storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: full)
             // Bound highlighting work for very large files; editing remains native.
             if storage.length < 500_000 {
@@ -393,12 +428,87 @@ final class VaultTextView: NSTextView {
         perform(command.editorCommand)
     }
 
+    // MARK: Paste and drop
+
+    /// Saves pasted or dropped image data beside the note; returns the relative Markdown path. Set by the editor.
+    var saveAsset: ((Data, String, String) async throws -> String)?
+    var reportError: ((Error) -> Void)?
+    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "tif", "svg"]
+
+    /// A plain-text view only accepts text by default, which disables Paste and drops for images.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + [.png, .tiff, .fileURL, .html]
+    }
+
     override func paste(_ sender: Any?) {
-        if selectedRange().length > 0, let value = NSPasteboard.general.string(forType: .string),
-           let url = URL(string: value), ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+        let pasteboard = NSPasteboard.general
+        // A URL pasted over selected text becomes a link.
+        if selectedRange().length > 0, let value = pasteboard.string(forType: .string),
+           let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+           ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
             let selection = (string as NSString).substring(with: selectedRange())
-            insertText("[\(selection)](\(value))", replacementRange: selectedRange())
-        } else { super.paste(sender) }
+            insertText("[\(selection)](\(url.absoluteString))", replacementRange: selectedRange())
+            return
+        }
+        // Image files copied in Finder, or image data (screenshots, browsers) → saved into assets/.
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !files.isEmpty, files.allSatisfy({ Self.imageExtensions.contains($0.pathExtension.lowercased()) }) {
+            insertImages(files.compactMap { url in (try? Data(contentsOf: url)).map { ($0, url.deletingPathExtension().lastPathComponent, url.pathExtension) } },
+                         at: selectedRange())
+            return
+        }
+        if pasteboard.string(forType: .string) == nil, let image = Self.pngData(from: pasteboard) {
+            insertImages([(image, "pasted-image", "png")], at: selectedRange())
+            return
+        }
+        // Rich text from the web, Mail, or documents → Markdown.
+        if let html = pasteboard.string(forType: .html), !html.isEmpty {
+            let markdown = HTMLToMarkdown.convert(html)
+            if !markdown.isEmpty { insertText(markdown, replacementRange: selectedRange()); return }
+        }
+        super.paste(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !files.isEmpty, files.allSatisfy({ Self.imageExtensions.contains($0.pathExtension.lowercased()) }) {
+            let point = convert(sender.draggingLocation, from: nil)
+            let index = characterIndexForInsertion(at: point)
+            insertImages(files.compactMap { url in (try? Data(contentsOf: url)).map { ($0, url.deletingPathExtension().lastPathComponent, url.pathExtension) } },
+                         at: NSRange(location: index, length: 0))
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
+
+    private func insertImages(_ images: [(data: Data, name: String, ext: String)], at range: NSRange) {
+        guard let saveAsset else { NSSound.beep(); return }
+        Task { @MainActor in
+            var links: [String] = []
+            for image in images {
+                do {
+                    let ext = image.ext.lowercased() == "tif" || image.ext.lowercased() == "tiff" ? "png" : image.ext
+                    let data = ext == "png" && image.ext.lowercased() != "png" ? (Self.pngData(fromImageData: image.data) ?? image.data) : image.data
+                    let path = try await saveAsset(data, image.name, ext)
+                    links.append("![\(image.name)](\(path))")
+                } catch { reportError?(error) }
+            }
+            guard !links.isEmpty else { return }
+            let location = min(range.location, (string as NSString).length)
+            apply(EditorCommands.insertSnippet(string, selection: NSRange(location: location, length: min(range.length, (string as NSString).length - location)),
+                                               snippet: links.joined(separator: "\n") + "{|}"))
+        }
+    }
+
+    private static func pngData(from pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        if let tiff = pasteboard.data(forType: .tiff) { return pngData(fromImageData: tiff) }
+        return nil
+    }
+
+    private static func pngData(fromImageData data: Data) -> Data? {
+        NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
     }
 
     // MARK: [[ link completion

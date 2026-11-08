@@ -480,3 +480,62 @@ private func apply(_ edit: TextEdit, to text: String) -> String {
     let plain = EditorCommands.insertSnippet("ab", selection: NSRange(location: 1, length: 0), snippet: "X{|}Y")
     #expect(plain.replacement == "XY" && plain.selection == NSRange(location: 2, length: 0))
 }
+
+// MARK: Paste, assets, find & replace
+
+@Test func convertsPastedHTMLToMarkdown() {
+    let html = """
+    <h2>Plan</h2><p>Some <b>bold</b>, <i>italic</i> and <a href="https://example.com">a link</a>.<br>Next line</p>
+    <ul><li>One</li><li>Two<ul><li>Nested</li></ul></li></ul>
+    <ol start="3"><li>Three</li></ol>
+    <blockquote><p>Quoted</p></blockquote>
+    <pre><code class="language-swift">let x = 1</code></pre>
+    <table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2|3</td></tr></table>
+    <p>متن <strong>فارسی</strong></p><script>alert(1)</script><a href="javascript:evil()">bad</a>
+    """
+    let markdown = HTMLToMarkdown.convert(html)
+    #expect(markdown.contains("## Plan"))
+    #expect(markdown.contains("Some **bold**, *italic* and [a link](https://example.com).  \nNext line"))
+    #expect(markdown.contains("- One\n- Two\n    - Nested"))
+    #expect(markdown.contains("3. Three"))
+    #expect(markdown.contains("> Quoted"))
+    #expect(markdown.contains("```swift\nlet x = 1\n```"))
+    #expect(markdown.contains("| A | B |\n| --- | --- |\n| 1 | 2\\|3 |"))
+    #expect(markdown.contains("متن **فارسی**"))
+    #expect(!markdown.contains("alert") && !markdown.contains("javascript"))
+}
+
+@Test func savesAssetsBesideTheNoteWithoutOverwriting() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let note = root.appendingPathComponent("My Note.md")
+    let service = FileService()
+    let first = try await service.saveAsset(Data([1]), name: "My Note pasted", fileExtension: "PNG", beside: note, root: root)
+    let second = try await service.saveAsset(Data([2]), name: "My Note pasted", fileExtension: "png", beside: note, root: root)
+    #expect(first == "assets/my-note-pasted.png")
+    #expect(second == "assets/my-note-pasted-2.png")
+    #expect(try Data(contentsOf: root.appendingPathComponent("assets/my-note-pasted.png")) == Data([1]))
+    await #expect(throws: VaultError.self) {
+        _ = try await service.saveAsset(Data(), name: "x", fileExtension: "png", beside: URL(fileURLWithPath: "/tmp/elsewhere/n.md"), root: root)
+    }
+}
+
+@Test func findsAndReplacesWithOptions() throws {
+    let text = "Cat cat category\nکتاب cat"
+    let plain = try FindReplace.matches(in: text, query: FindQuery("cat")).get()
+    #expect(plain.count == 4)
+    #expect(plain.last?.line == 2)
+    #expect(try FindReplace.matches(in: text, query: FindQuery("cat", caseSensitive: true)).get().count == 3)
+    #expect(try FindReplace.matches(in: text, query: FindQuery("cat", wholeWord: true)).get().count == 3)
+    #expect(try FindReplace.matches(in: text, query: FindQuery("کتاب", wholeWord: true)).get().count == 1)
+    let regex = try FindReplace.replaceAll(in: "2026-11-08", query: FindQuery("(\\d+)-(\\d+)-(\\d+)", regex: true), with: "$3/$2/$1").get()
+    #expect(regex.text == "08/11/2026" && regex.count == 1)
+    let literal = try FindReplace.replaceAll(in: "a.b", query: FindQuery("."), with: "$1").get()
+    #expect(literal.text == "a$1b")
+    #expect(FindReplace.matches(in: text, query: FindQuery("(", regex: true)).isFailure)
+}
+
+extension Result {
+    var isFailure: Bool { if case .failure = self { return true } else { return false } }
+}

@@ -188,7 +188,7 @@ final class VaultAssetHandler: NSObject, WKURLSchemeHandler {
         let path = request.path
         let url = directory.appendingPathComponent(String(path.dropFirst())).resolvingSymlinksInPath().standardizedFileURL
         guard url.path.hasPrefix(root.resolvingSymlinksInPath().standardizedFileURL.path + "/"),
-              ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(url.pathExtension.lowercased()) else {
+              ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg"].contains(url.pathExtension.lowercased()) else {
             urlSchemeTask.didFailWithError(URLError(.noPermissionsToReadFile)); return
         }
         do {

@@ -139,6 +139,28 @@ public actor FileService {
         return url
     }
 
+    /// Saves an image (or other attachment) into an `assets` folder beside `note` and returns the Markdown path
+    /// relative to the note, e.g. `assets/pasted-2026-11-08-1.png`. Never overwrites an existing file.
+    public func saveAsset(_ data: Data, name: String, fileExtension: String, beside note: URL, root: URL) throws -> String {
+        let directory = note.deletingLastPathComponent()
+        try validateDirectory(directory, root: root)
+        let assets = directory.appendingPathComponent("assets", isDirectory: true)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        let ext = fileExtension.lowercased().filter { $0.isLetter || $0.isNumber }
+        var base = String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
+            .replacingOccurrences(of: "-+", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        if base.isEmpty { base = "image" }
+        for attempt in 1...10_000 {
+            let filename = (attempt == 1 ? base : "\(base)-\(attempt)") + "." + (ext.isEmpty ? "png" : ext)
+            let url = assets.appendingPathComponent(filename)
+            guard !FileManager.default.fileExists(atPath: url.path) else { continue }
+            try data.write(to: url, options: .withoutOverwriting)
+            return "assets/" + (filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? filename)
+        }
+        throw VaultError.invalidName
+    }
+
     public func renameFolder(_ url: URL, to name: String, root: URL) throws -> URL {
         let clean = try Self.validName(name)
         try validate(url, root: root)

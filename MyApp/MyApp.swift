@@ -50,6 +50,8 @@ struct MarkVaultApp: App {
             }
             CommandMenu("Note") {
                 Button("Quick Open") { store.quickOpen = true }.keyboardShortcut("p")
+                Button("Find & Replace…") { store.showFindReplace = true }.keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(store.activeVault == nil)
                 Button("Command Palette") { store.showPalette = true }.keyboardShortcut("p", modifiers: [.command, .shift])
                 Divider()
                 Button("Cycle Writing Direction") {
@@ -104,6 +106,7 @@ struct MarkVaultApp: App {
                 Button("Editor") { store.session?.mode = .editor }.keyboardShortcut("1", modifiers: [.command, .option])
                 Button("Split") { store.session?.mode = .split }.keyboardShortcut("2", modifiers: [.command, .option])
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
+                Button("Live") { store.session?.mode = .live }.keyboardShortcut("4", modifiers: [.command, .option])
                 Divider()
                 Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(.return, modifiers: [.command, .option])
                     .disabled(store.session == nil)
