@@ -722,3 +722,39 @@ extension Result {
     #expect(try await reopened.candidates(for: SearchQuery.parse("basil")) == ["/v/c.md"])
     #expect(try await reopened.rows().count == 2)
 }
+
+// MARK: RTL and bidi
+
+@Test func detectsFirstStrongDirection() {
+    #expect(Bidi.firstStrong(in: "123 — سلام world") == .rtl)
+    #expect(Bidi.firstStrong(in: "(Hello) سلام") == .ltr)
+    #expect(Bidi.firstStrong(in: "שלום") == .rtl)
+    #expect(Bidi.firstStrong(in: "123 !?") == nil)
+}
+
+@Test func perParagraphDirectionMarkers() {
+    let html = MarkdownRenderer.render("English paragraph.\n\nپاراگراف فارسی {dir=rtl}\n\n## Heading {dir=\"ltr\"}\n\n- item {.rtl}\n\nNot a marker {dir=up}", direction: .auto).bodyHTML
+    #expect(html.contains("<p dir=\"rtl\" data-line=\"3\">پاراگراف فارسی</p>"))
+    #expect(html.contains("dir=\"ltr\" data-line=\"5\">Heading<a class"))
+    #expect(html.contains("<li dir=\"rtl\" data-line=\"7\"><p dir=\"rtl\" data-line=\"7\">item</p></li>"))
+    #expect(html.contains("Not a marker {dir=up}"))
+}
+
+@Test func setsAndClearsParagraphDirection() {
+    let text = "line one\nline two\n\nother"
+    let set = Bidi.settingBlockDirection(.rtl, in: text, at: 2)
+    let applied = (text as NSString).replacingCharacters(in: set.range, with: set.replacement)
+    #expect(applied == "line one\nline two {dir=rtl}\n\nother")
+    let cleared = Bidi.settingBlockDirection(nil, in: applied, at: 2)
+    #expect((applied as NSString).replacingCharacters(in: cleared.range, with: cleared.replacement) == text)
+}
+
+@Test func localizesDigitsOnlyInRightToLeftText() {
+    var options = RenderOptions()
+    options.digits = .persian
+    let html = MarkdownRenderer.render("سال 2026 و `code 42`\n\nEnglish 2026", direction: .auto, options: options).bodyHTML
+    #expect(html.contains("سال ۲۰۲۶ و"))
+    #expect(html.contains("<code dir=\"ltr\">code 42</code>"))
+    #expect(html.contains("English 2026"))
+    #expect(Bidi.localizeDigits("10:30", .arabic) == "١٠:٣٠")
+}

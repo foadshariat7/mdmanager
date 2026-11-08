@@ -49,6 +49,18 @@ final class LibraryStore {
     var customCSS = UserDefaults.standard.string(forKey: "customCSS") ?? "" {
         didSet { UserDefaults.standard.set(customCSS, forKey: "customCSS"); applyRenderOptions() }
     }
+    /// Direction for notes that do not set `dir:` themselves.
+    var defaultDirection = TextDirection(rawValue: UserDefaults.standard.string(forKey: "defaultDirection") ?? "") ?? .auto {
+        didSet {
+            UserDefaults.standard.set(defaultDirection.rawValue, forKey: "defaultDirection")
+            sessions.forEach { $0.defaultDirection = defaultDirection }
+        }
+    }
+    /// Digits shown in right-to-left text in the preview and exports.
+    var digits = Bidi.Digits(rawValue: UserDefaults.standard.string(forKey: "digits") ?? "") ?? .western {
+        didSet { UserDefaults.standard.set(digits.rawValue, forKey: "digits"); applyRenderOptions() }
+    }
+
     /// Distraction-free reading: the preview alone, without library or toolbars.
     var readerMode = false {
         didSet {
@@ -69,6 +81,7 @@ final class LibraryStore {
         options.font = previewFont
         options.customCSS = customCSS
         options.scripts = true
+        options.digits = digits
         return options
     }
 
@@ -698,6 +711,7 @@ final class LibraryStore {
         do {
             let snapshot = try await fileService.read(url, root: vault.url)
             let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
+            session.defaultDirection = defaultDirection
             session.setNoteKeys(noteKeys)
             session.onTextChange = { [weak self] in self?.scheduleLiveIndex($0) }
             session.configure(options: renderOptions)
@@ -1234,7 +1248,7 @@ final class LibraryStore {
                     let text: String
                     if let open = sessions.first(where: { $0.id == note.url }) { text = open.text }
                     else { text = try await fileService.read(note.url, root: root).text }
-                    try await write(format, text: text, direction: FrontMatter(text).direction, note: note.url, root: root, to: target)
+                    try await write(format, text: text, direction: DocumentSession.resolveDirection(text, default: defaultDirection), note: note.url, root: root, to: target)
                     done += 1
                 } catch {
                     failed.append(note.title)

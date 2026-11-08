@@ -33,6 +33,8 @@ public struct RenderOptions: Sendable, Equatable {
     public var customCSS = ""
     /// Load the bundled highlighter, KaTeX, and Mermaid from the `mv-asset:` scheme.
     public var scripts = false
+    /// Digits shown in right-to-left text (the note's source is not changed).
+    public var digits: Bidi.Digits = .western
     public init() {}
 }
 
@@ -106,6 +108,36 @@ public enum MarkdownRenderer {
             return " data-line=\"\(start + lineOffset)\""
         }
         func children(_ node: any Markup) -> String { node.children.map(renderNode).joined() }
+        /// Whether text in the block being rendered displays right to left (for digit shaping).
+        var blockIsRTL = direction == .rtl
+        /// A block's `dir` attribute: its own `{dir=…}` marker, else the document direction. Strips the marker.
+        func blockDirection(_ node: any Markup) -> String {
+            guard let last = lastText(node), let found = Bidi.blockMarker(in: last.string) else {
+                blockIsRTL = Bidi.isRightToLeft(plainText(node), direction: direction)
+                return dir
+            }
+            strippedMarkers.insert(position(last))
+            blockIsRTL = Bidi.isRightToLeft(plainText(node), direction: found.direction)
+            return found.direction.rawValue
+        }
+        func lastText(_ node: any Markup) -> Markdown.Text? {
+            var current: (any Markup)? = node
+            while let markup = current {
+                if let text = markup as? Markdown.Text { return text }
+                current = markup.children.reversed().first { !($0 is SoftBreak) && !($0 is LineBreak) }
+                if current is ListItem || current is UnorderedList || current is OrderedList { return nil }
+            }
+            return nil
+        }
+        func plainText(_ node: any Markup) -> String {
+            if let text = node as? Markdown.Text { return text.string }
+            return node.children.map(plainText).joined(separator: " ")
+        }
+        /// Text nodes whose trailing `{dir=…}` marker is removed, keyed by source position.
+        var strippedMarkers = Set<String>()
+        func position(_ node: any Markup) -> String {
+            node.range.map { "\($0.lowerBound.line):\($0.lowerBound.column)" } ?? ""
+        }
         func renderNode(_ node: any Markup) -> String {
             switch node {
             case let heading as Markdown.Heading:
@@ -113,13 +145,20 @@ public enum MarkdownRenderer {
                 headings.append(Heading(id: id, title: extensions.plain(heading.plainText), level: heading.level,
                                         line: (heading.range?.lowerBound.line ?? 1) + lineOffset))
                 let copy = "<a class=\"copy-link heading-copy\" href=\"vault-copy:section-\(headings.count - 1)\" title=\"Copy this section\" aria-label=\"Copy this section\">⧉</a>"
-                return "<h\(heading.level) id=\"\(id)\" dir=\"\(dir)\"\(line(heading))>\(children(heading))\(copy)</h\(heading.level)>"
+                let headingDir = blockDirection(heading)
+                return "<h\(heading.level) id=\"\(id)\" dir=\"\(headingDir)\"\(line(heading))>\(children(heading))\(copy)</h\(heading.level)>"
             case let text as Markdown.Text:
                 var ancestor = text.parent
                 while let current = ancestor, !(current is Markdown.Link) { ancestor = current.parent }
-                let string = EmojiShortcodes.replace(in: text.string)
+                var string = EmojiShortcodes.replace(in: text.string)
+                if strippedMarkers.contains(position(text)) {
+                    string = Bidi.blockMarker(in: string)?.stripped ?? string
+                }
+                if blockIsRTL { string = Bidi.localizeDigits(string, options.digits) }
                 return ancestor == nil ? tagLinks(string) : escape(string)
-            case is Paragraph: return "<p dir=\"\(dir)\"\(line(node))>\(children(node))</p>"
+            case is Paragraph:
+                let paragraphDir = blockDirection(node)
+                return "<p dir=\"\(paragraphDir)\"\(line(node))>\(children(node))</p>"
             case is Strong: return "<strong>\(children(node))</strong>"
             case is Emphasis: return "<em>\(children(node))</em>"
             case is Strikethrough: return "<del>\(children(node))</del>"
@@ -159,7 +198,8 @@ public enum MarkdownRenderer {
                     let hash = sourceLines.indices.contains(sourceLine - 1) ? TaskParser.lineHash(sourceLines[sourceLine - 1]) : ""
                     return "<a class=\"task-box\(checked ? " checked" : "")\" href=\"vault-task:\(sourceLine)-\(hash)\" role=\"checkbox\" aria-checked=\"\(checked)\" title=\"\(checked ? "Mark as not done" : "Mark as done")\"></a>"
                 } ?? ""
-                return "<li\(item.checkbox == nil ? "" : " class=\"task\(item.checkbox == .checked ? " done" : "")\"") dir=\"\(dir)\"\(line(item))>\(check)\(children(node))</li>"
+                let itemDir = Array(item.children).first.map(blockDirection) ?? dir
+                return "<li\(item.checkbox == nil ? "" : " class=\"task\(item.checkbox == .checked ? " done" : "")\"") dir=\"\(itemDir)\"\(line(item))>\(check)\(children(node))</li>"
             case is Table:
                 let index = tableIndex
                 tableIndex += 1
@@ -180,7 +220,8 @@ public enum MarkdownRenderer {
                 case .right: alignment = " class=\"align-end\""
                 default: alignment = ""
                 }
-                return "<\(tag) dir=\"\(dir)\"\(alignment)>\(children(node))</\(tag)>"
+                let cellDir = blockDirection(node)
+                return "<\(tag) dir=\"\(cellDir)\"\(alignment)>\(children(node))</\(tag)>"
             case let link as Markdown.Link:
                 if let target = link.destination, let note = noteTarget(target) {
                     let missing = noteKeys.map { keys in

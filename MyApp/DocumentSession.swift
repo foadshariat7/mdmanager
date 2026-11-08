@@ -51,7 +51,7 @@ final class DocumentSession: Identifiable {
         savedText = snapshot.text
         base = snapshot.data
         hadBOM = snapshot.hadBOM
-        direction = FrontMatter(snapshot.text).direction
+        direction = Self.resolveDirection(snapshot.text, default: .auto)
         self.files = files
         self.recovery = recovery
         self.history = history
@@ -62,7 +62,7 @@ final class DocumentSession: Identifiable {
         guard value != text else { return }
         text = value
         revision += 1
-        direction = FrontMatter(value).direction
+        direction = Self.resolveDirection(value, default: defaultDirection)
         scheduleRender()
         onTextChange?(self)
         saveTask?.cancel()
@@ -80,6 +80,20 @@ final class DocumentSession: Identifiable {
                 errorMessage = String(localized: "Recovery could not be written: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Direction for notes without `dir:` in their front matter (Settings ▸ Default direction).
+    var defaultDirection: TextDirection = .auto {
+        didSet {
+            guard defaultDirection != oldValue else { return }
+            direction = Self.resolveDirection(text, default: defaultDirection)
+            scheduleRender()
+        }
+    }
+
+    static func resolveDirection(_ text: String, default fallback: TextDirection) -> TextDirection {
+        let matter = FrontMatter(text)
+        return matter.fields["dir"] == nil ? fallback : matter.direction
     }
 
     func setDirection(_ value: TextDirection) {
@@ -127,7 +141,7 @@ final class DocumentSession: Identifiable {
             }
             recovered = true
             text = entry.text
-            direction = FrontMatter(text).direction
+            direction = Self.resolveDirection(text, default: defaultDirection)
             if entry.base != base {
                 conflict = try await files.read(id, root: root)
             }
@@ -191,7 +205,7 @@ final class DocumentSession: Identifiable {
                 hadBOM = snapshot.hadBOM
                 savedText = snapshot.text
                 text = snapshot.text
-                direction = FrontMatter(text).direction
+                direction = Self.resolveDirection(text, default: defaultDirection)
                 revision += 1
                 scheduleRender()
             }
@@ -214,7 +228,7 @@ final class DocumentSession: Identifiable {
                 await save()
             } else {
                 text = external.text
-                direction = FrontMatter(text).direction
+                direction = Self.resolveDirection(text, default: defaultDirection)
                 revision += 1
                 scheduleRender()
                 try await recovery.clear(id)

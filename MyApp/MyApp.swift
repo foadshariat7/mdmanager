@@ -101,6 +101,13 @@ struct MarkVaultApp: App {
                 Button("Numbered List") { run(.prefix(.numbered)) }.keyboardShortcut("7", modifiers: [.command, .shift])
                 Button("Task") { run(.prefix(.task)) }.keyboardShortcut("9", modifiers: [.command, .shift])
                 Button("Quote") { run(.prefix(.quote)) }.keyboardShortcut("'", modifiers: [.command])
+                Menu("Paragraph Direction") {
+                    Button("Right to Left") { run(.paragraphDirection(.rtl)) }
+                    Button("Left to Right") { run(.paragraphDirection(.ltr)) }
+                    Button("Automatic") { run(.paragraphDirection(.auto)) }
+                    Divider()
+                    Button("Use Note Direction") { run(.paragraphDirection(nil)) }
+                }
                 Button("Indent List Item") { run(.indent) }.keyboardShortcut("]")
                 Button("Outdent List Item") { run(.outdent) }.keyboardShortcut("[")
                 Divider()
@@ -148,6 +155,20 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("Writing direction") {
+                    Picker("Notes without a direction", selection: $store.defaultDirection) {
+                        Text("Automatic (first letter)").tag(TextDirection.auto)
+                        Text("Right to left").tag(TextDirection.rtl)
+                        Text("Left to right").tag(TextDirection.ltr)
+                    }
+                    Picker("Numbers in right-to-left text", selection: $store.digits) {
+                        Text(verbatim: "123").tag(Bidi.Digits.western)
+                        Text(verbatim: "۱۲۳ (Persian)").tag(Bidi.Digits.persian)
+                        Text(verbatim: "١٢٣ (Arabic)").tag(Bidi.Digits.arabic)
+                    }
+                    Text("A note's own “dir:” setting always wins. End a paragraph with {dir=rtl} or {dir=ltr} to set just that paragraph.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Section("Preview typography") {
                     Picker("Typeface", selection: $store.previewFont) {
                         Text("System").tag(PreviewFont.system)

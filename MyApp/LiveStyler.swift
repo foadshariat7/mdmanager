@@ -30,8 +30,8 @@ enum LiveStyler {
     static func style(_ storage: NSTextStorage, caret: Int, fontSize: CGFloat) {
         let text = storage.string as NSString
         let full = NSRange(location: 0, length: text.length)
-        let body = NSFont.systemFont(ofSize: fontSize)
-        let mono = NSFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular)
+        let body = EditorFonts.body(size: fontSize)
+        let mono = EditorFonts.mono(size: fontSize - 1)
         let hidden = NSFont.systemFont(ofSize: 0.01)
         let codeBackground = NSColor.secondaryLabelColor.withAlphaComponent(0.09)
         let caretLine = text.lineRange(for: NSRange(location: min(caret, text.length), length: 0))

@@ -100,7 +100,7 @@ struct MarkdownEditor: NSViewRepresentable {
     }
 
     private func configure(_ text: VaultTextView, scroll: NSScrollView, coordinator: Coordinator, forceDirection: Bool = false) {
-        let font = live ? NSFont.systemFont(ofSize: fontSize) : NSFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular)
+        let font = live ? EditorFonts.body(size: fontSize) : EditorFonts.mono(size: fontSize - 2)
         if text.typingAttributes[.font] as? NSFont != font {
             text.typingAttributes[.font] = font
             coordinator.highlight()
@@ -114,6 +114,7 @@ struct MarkdownEditor: NSViewRepresentable {
             coordinator.appliedDirection = direction
             text.baseWritingDirection = direction
             text.alignment = .natural
+            coordinator.highlight()  // re-applies per-paragraph {dir=…} overrides
         }
         scroll.rulersVisible = showLineNumbers && !typewriter
         // Focus mode keeps a ~72-character measure and room to center the first and last lines.
@@ -261,11 +262,14 @@ struct MarkdownEditor: NSViewRepresentable {
             if live, storage.length < LiveStyler.maxLength {
                 let caret = textView.selectedRange().location
                 LiveStyler.style(storage, caret: caret, fontSize: fontSize)
+                storage.beginEditing()
+                applyParagraphDirections(storage)
+                storage.endEditing()
                 styledCaretLine = (textView.string as NSString).lineRange(for: NSRange(location: min(caret, storage.length), length: 0))
                 return
             }
             storage.beginEditing()
-            storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: fontSize - 2, weight: .regular), range: full)
+            storage.addAttribute(.font, value: EditorFonts.mono(size: fontSize - 2), range: full)
             for key: NSAttributedString.Key in [.backgroundColor, .strikethroughStyle, .underlineStyle] { storage.removeAttribute(key, range: full) }
             storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: full)
             // Bound highlighting work for very large files; editing remains native.
@@ -288,9 +292,67 @@ struct MarkdownEditor: NSViewRepresentable {
                     } catch { session.errorMessage = error.localizedDescription }
                 }
             }
+            applyParagraphDirections(storage)
             storage.endEditing()
         }
+
+        /// Paragraphs ending in `{dir=rtl|ltr|auto}` get that writing direction; others use the note's.
+        func applyParagraphDirections(_ storage: NSTextStorage) {
+            guard let textView else { return }
+            let ns = storage.string as NSString
+            guard ns.range(of: "{dir=").location != NSNotFound || ns.range(of: "{.rtl}").location != NSNotFound
+                    || ns.range(of: "{.ltr}").location != NSNotFound || appliedOverrides else { return }
+            let base = NSMutableParagraphStyle()
+            base.baseWritingDirection = textView.baseWritingDirection
+            base.alignment = .natural
+            storage.addAttribute(.paragraphStyle, value: base, range: NSRange(location: 0, length: ns.length))
+            appliedOverrides = false
+            var location = 0
+            var paragraphStart = 0
+            while location < ns.length {
+                let line = ns.lineRange(for: NSRange(location: location, length: 0))
+                let content = ns.substring(with: line).trimmingCharacters(in: .newlines)
+                if content.trimmingCharacters(in: .whitespaces).isEmpty {
+                    paragraphStart = NSMaxRange(line)
+                } else if let marker = Bidi.blockMarker(in: content) {
+                    let style = NSMutableParagraphStyle()
+                    style.baseWritingDirection = marker.direction == .rtl ? .rightToLeft : marker.direction == .ltr ? .leftToRight : .natural
+                    style.alignment = .natural
+                    storage.addAttribute(.paragraphStyle, value: style,
+                                         range: NSRange(location: paragraphStart, length: NSMaxRange(line) - paragraphStart))
+                    appliedOverrides = true
+                }
+                location = NSMaxRange(line)
+            }
+        }
+        private var appliedOverrides = false
     }
+}
+
+/// Editor fonts with the bundled Arabic-script and Hebrew fonts in the fallback cascade.
+@MainActor
+enum EditorFonts {
+    /// Registers the bundled fonts for this process (once).
+    static let registered: Bool = {
+        for name in ["Vazirmatn", "NotoNaskhArabic", "NotoSansHebrew"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+        return true
+    }()
+
+    static var arabicFamily = "Vazirmatn"
+
+    private static func cascaded(_ font: NSFont) -> NSFont {
+        _ = registered
+        let cascade = [arabicFamily, "Noto Sans Hebrew"].map { NSFontDescriptor(fontAttributes: [.family: $0]) }
+        let descriptor = font.fontDescriptor.addingAttributes([.cascadeList: cascade])
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
+    }
+
+    static func mono(size: CGFloat) -> NSFont { cascaded(.monospacedSystemFont(ofSize: size, weight: .regular)) }
+    static func body(size: CGFloat) -> NSFont { cascaded(.systemFont(ofSize: size)) }
 }
 
 @MainActor
@@ -332,6 +394,8 @@ final class VaultTextView: NSTextView {
         case .snippet(let snippet): apply(EditorCommands.insertSnippet(string, selection: selection, snippet: snippet.text))
         case .table(let change):
             if let edit = TableEditor.apply(change, to: string, at: selection.location) { apply(edit) } else { NSSound.beep() }
+        case .paragraphDirection(let direction):
+            apply(Bidi.settingBlockDirection(direction, in: string, at: selection.location))
         case .indent:
             if let edit = EditorCommands.shiftListItems(string, selection: selection, outdent: false) { apply(edit) }
         case .outdent:
@@ -617,6 +681,7 @@ enum EditorCommand {
     case snippet(Snippet)
     case table(TableEditor.Change)
     case indent, outdent
+    case paragraphDirection(TextDirection?)
 
     enum Snippet {
         case codeBlock, table, callout, math, diagram, image, divider, date, time, footnote

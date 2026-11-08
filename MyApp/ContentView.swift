@@ -81,10 +81,21 @@ struct ContentView: View {
         .sheet(isPresented: $store.showHistory) {
             if let session = store.session { HistoryView(session: session) }
         }
+        .environment(\.layoutDirection, Self.layoutDirection)
         .task { await store.start() }
         .onChange(of: store.isDistractionFree) { _, hidden in
             withAnimation(.easeInOut(duration: 0.2)) { visibility = hidden ? .detailOnly : .all }
         }
+    }
+}
+
+extension ContentView {
+    /// Mirrors the interface when MarkVault runs in a right-to-left language (Persian, Arabic, Hebrew, Urdu),
+    /// including Persian, which macOS itself does not offer as a system language.
+    static var layoutDirection: LayoutDirection {
+        if NSApp.userInterfaceLayoutDirection == .rightToLeft { return .rightToLeft }
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        return Locale.Language(identifier: language).characterDirection == .rightToLeft ? .rightToLeft : .leftToRight
     }
 }
 
