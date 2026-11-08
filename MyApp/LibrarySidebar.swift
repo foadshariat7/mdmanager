@@ -12,14 +12,8 @@ struct LibrarySidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: UIScale.shared.scaled(23), weight: .medium))
-                    .foregroundStyle(VaultStyle.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("MarkVault").font(.system(size: UIScale.shared.scaled(19), weight: .semibold, design: .rounded))
-                    Text("A home for your thoughts").font(.system(size: UIScale.shared.scaled(10))).foregroundStyle(.secondary)
-                }
+            HStack {
+                BrandLockup(size: UIScale.shared.scaled(19), tagline: "A home for your thoughts")
                 Spacer()
             }
             .padding(.horizontal, 20).padding(.top, 25).padding(.bottom, 25)

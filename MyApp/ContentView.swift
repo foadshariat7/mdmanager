@@ -53,9 +53,7 @@ struct ContentView: View {
                 } label: { Image(systemName: "sidebar.left") }.accessibilityLabel(Text("Toggle library sidebar"))
                     .help("Toggle library sidebar")
             }
-            ToolbarItem(placement: .principal) {
-                Text("MarkVault").font(.system(size: UIScale.shared.scaled(12), weight: .medium)).foregroundStyle(.secondary)
-            }
+            BrandToolbarItem()
             ToolbarItem(placement: .primaryAction) {
                 Button(action: store.chooseVault) { Label("Open Vault", systemImage: "folder.badge.plus") }
                     .help("Open a folder as a vault")
@@ -189,5 +187,17 @@ struct OnboardingView: View {
         }
         .padding(36)
         .frame(width: 560)
+    }
+}
+
+/// The MarkVault lockup in the middle of the toolbar, without the glass capsule macOS 26 draws behind items.
+private struct BrandToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(macOS 26, *) {
+            ToolbarItem(placement: .principal) { BrandLockup(size: UIScale.shared.scaled(13)) }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .principal) { BrandLockup(size: UIScale.shared.scaled(13)) }
+        }
     }
 }
