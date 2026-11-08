@@ -644,3 +644,81 @@ extension Result {
 @Test func crc32MatchesKnownValue() {
     #expect(CRC32.checksum(Data("123456789".utf8)) == 0xCBF4_3926)
 }
+
+// MARK: Search filters, fuzzy matching, persistent index
+
+@Test func parsesSearchSyntax() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_794_000_000)
+    let query = SearchQuery.parse("budget \"next quarter\" -draft tag:work #team path:projects modified:7d has:task title:plan 10:30", now: now, calendar: calendar)
+    #expect(query.terms == ["budget", "10:30"])
+    #expect(query.phrases == ["next quarter"])
+    #expect(query.excluded == ["draft"])
+    #expect(query.tags == ["work", "team"])
+    #expect(query.paths == ["projects"])
+    #expect(query.titles == ["plan"])
+    #expect(query.has == ["task"])
+    #expect(query.modifiedAfter == calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now)))
+    #expect(SearchQuery.parse("modified:>2026-01-01").modifiedAfter != nil)
+}
+
+@Test func filtersSearchResults() {
+    let now = Date()
+    let old = now.addingTimeInterval(-90 * 86_400)
+    let docs = [
+        SearchDocument(url: URL(fileURLWithPath: "/v/projects/a.md"), title: "Plan", relativePath: "projects/a.md",
+                       text: "Budget plan\n- [ ] call", tags: ["work/q1"], modified: now),
+        SearchDocument(url: URL(fileURLWithPath: "/v/b.md"), title: "Budget draft", relativePath: "b.md",
+                       text: "budget draft", tags: ["work"], modified: old),
+        SearchDocument(url: URL(fileURLWithPath: "/v/c.md"), title: "کتاب", relativePath: "c.md",
+                       text: "يك budget", tags: [], modified: now),
+    ]
+    func names(_ q: String) -> [String] { SearchEngine.search(SearchQuery.parse(q), in: docs).map(\.url.lastPathComponent) }
+    #expect(names("budget tag:work") == ["b.md", "a.md"])      // title match ranks first
+    #expect(names("budget -draft").sorted() == ["a.md", "c.md"])
+    #expect(names("has:task") == ["a.md"])
+    #expect(names("budget path:projects") == ["a.md"])
+    #expect(names("tag:work modified:30d") == ["a.md"])
+    #expect(names("\"budget plan\"") == ["a.md"])
+    #expect(names("یک budget") == ["c.md"])
+}
+
+@Test func fuzzyMatchesPreferWordStartsAndRuns() {
+    let titles = ["Meeting notes 2026", "Machine learning", "Marketing plan", "mn"]
+    let ranked = FuzzyMatcher.rank("mtnts", titles) { $0 }
+    #expect(ranked.first == "Meeting notes 2026")
+    #expect(FuzzyMatcher.score("xyz", in: "Meeting") == nil)
+    #expect(FuzzyMatcher.rank("mpl", titles) { $0 }.first == "Marketing plan")
+    #expect(FuzzyMatcher.score("کتب", in: "كتاب خوب") != nil)
+}
+
+@Test func persistentIndexStoresSearchesAndRemoves() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("index.sqlite")
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    do {
+        let index = try SearchIndexStore(url: url)
+        try await index.upsert([
+            ("/v/a.md", "Garden plan", date, 10, "Tomatoes and basil"),
+            ("/v/b.md", "کتاب‌ها", date, 20, "يك کتاب خوب درباره‌ی باغ"),
+            ("/v/c.md", "Recipes", date, 30, "Basil pesto \"quoted\""),
+        ])
+    }
+    let reopened = try SearchIndexStore(url: url)
+    let rows = try await reopened.rows()
+    #expect(rows.count == 3)
+    #expect(rows["/v/a.md"]?.text == "Tomatoes and basil")
+    #expect(rows["/v/a.md"]?.modified == date)
+    #expect(try await reopened.candidates(for: SearchQuery.parse("basil"))?.sorted() == ["/v/a.md", "/v/c.md"])
+    #expect(try await reopened.candidates(for: SearchQuery.parse("tom"))?.sorted() == ["/v/a.md"])     // prefix
+    #expect(try await reopened.candidates(for: SearchQuery.parse("garden"))?.first == "/v/a.md")
+    #expect(try await reopened.candidates(for: SearchQuery.parse("یک کتاب")) == ["/v/b.md"])          // normalized
+    #expect(try await reopened.candidates(for: SearchQuery.parse("\"basil pesto\"")) == ["/v/c.md"])
+    #expect(try await reopened.candidates(for: SearchQuery.parse("tag:x")) == nil)                    // filters only
+    #expect(try await reopened.candidates(for: SearchQuery.parse("\"\"\" ***")) == nil)
+    try await reopened.remove(["/v/a.md"])
+    #expect(try await reopened.candidates(for: SearchQuery.parse("basil")) == ["/v/c.md"])
+    #expect(try await reopened.rows().count == 2)
+}

@@ -54,9 +54,10 @@ struct CommandPalette: View {
         return fixed + builtIn + custom
     }
     private var matches: [(String, String, () -> Void)] {
-        let notes = store.files.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        // Fuzzy: "mtg nts" finds "Meeting notes"; paths count too, so "proj/plan" works.
+        let notes = FuzzyMatcher.rank(query, store.files) { $0.title + " " + $0.relativePath }.prefix(200)
             .map { file in (file.title, "doc.text", { Task { await store.open(file.url) }; return () }) }
-        let actions = filesOnly ? [] : commands.filter { query.isEmpty || $0.0.localizedCaseInsensitiveContains(query) }
+        let actions = filesOnly ? [] : FuzzyMatcher.rank(query, commands) { $0.0 }
         return actions + notes
     }
 

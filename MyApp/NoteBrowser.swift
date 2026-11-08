@@ -25,6 +25,7 @@ struct NoteBrowser: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                 TextField("Search your notes", text: $store.query)
                     .textFieldStyle(.plain).font(.system(size: 12))
+                    .help("Filters: tag:work  path:projects  modified:7d  has:task  title:plan  \"exact phrase\"  -exclude")
                 if store.isSearching { ProgressView().controlSize(.mini) }
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.accessibilityLabel(Text("Clear search"))

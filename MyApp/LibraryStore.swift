@@ -4,6 +4,7 @@ import Observation
 import SwiftData
 import UniformTypeIdentifiers
 import OSLog
+import CryptoKit
 import MarkVaultCore
 
 @MainActor @Observable
@@ -101,6 +102,12 @@ final class LibraryStore {
     @ObservationIgnored private var liveIndexTask: Task<Void, Never>?
     @ObservationIgnored private var refreshGeneration = 0
     @ObservationIgnored private var linkIndex: LinkIndex?
+    /// Persistent full-text index of the active vault (nil if it could not be opened; everything still works).
+    @ObservationIgnored private var searchIndex: SearchIndexStore?
+    @ObservationIgnored private var indexedPaths: Set<String>?
+    /// Vaults larger than this use the index to narrow search candidates; smaller ones scan every note,
+    /// which also matches inside words.
+    static let indexedSearchThreshold = 2_000
     /// Notes over the indexing size limit in the active vault.
     private(set) var largeFiles: [URL] = []
     var tagFilter: String?
@@ -295,10 +302,21 @@ final class LibraryStore {
         query = ""
         searchHits = nil
         UserDefaults.standard.set(vault.url.path, forKey: "lastVault")
+        openSearchIndex(for: vault.url)
         watcher?.stop()
         watcher = VaultWatcher(url: vault.url) { [weak self] in self?.scheduleRefresh() }
         if watcher?.isWatching == false { errorMessage = String(localized: "Live folder watching could not start. Reopen the vault to retry.") }
         await refresh()
+    }
+
+    private func openSearchIndex(for vault: URL) {
+        searchIndex = nil
+        indexedPaths = nil
+        noteCache = [:]
+        let hash = SHA256.hash(data: Data(vault.standardizedFileURL.path.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let url = URL.applicationSupportDirectory.appendingPathComponent("MarkVault/Index/\(hash).sqlite")
+        do { searchIndex = try SearchIndexStore(url: url) }
+        catch { logger.error("Search index unavailable: \(error.localizedDescription, privacy: .public)") }
     }
 
     func scheduleRefresh() {
@@ -329,7 +347,20 @@ final class LibraryStore {
             if let folderFilter, !folderPaths.contains(folderFilter) { self.folderFilter = nil }
 
             var fresh: [(file: VaultFile, text: String, tooLarge: Bool)] = []
-            for file in result {
+            // First refresh of a vault: reuse text from the persistent index for files that have not changed.
+            var warmed = Set<URL>()
+            if indexedPaths == nil, let searchIndex {
+                let rows = (try? await searchIndex.rows()) ?? [:]
+                guard generation == refreshGeneration else { return }
+                indexedPaths = Set(rows.keys)
+                for file in result where noteCache[file.url] == nil {
+                    if let row = rows[file.url.path], row.modified == file.modified, row.size == file.size {
+                        fresh.append((file, row.text, false))
+                        warmed.insert(file.url)
+                    }
+                }
+            }
+            for file in result where !warmed.contains(file.url) {
                 if let cached = noteCache[file.url], cached.modified == file.modified, cached.size == file.size { continue }
                 if file.size > Self.maxIndexedBytes { fresh.append((file, "", true)); continue }
                 do { fresh.append((file, try await fileService.read(file.url, root: vault.url).text, false)) }
@@ -347,8 +378,24 @@ final class LibraryStore {
             let present = Set(result.map(\.url))
             noteCache = noteCache.filter { present.contains($0.key) }
             applyIndex()
+            updateSearchIndex(changed: computed.filter { !$0.2 && !warmed.contains($0.0.url) }.map { ($0.0, $0.1) },
+                              present: Set(result.map(\.url.path)))
         } catch is CancellationError { return }
         catch { report(error) }
+    }
+
+    /// Writes changed notes to the persistent index and drops notes that no longer exist.
+    private func updateSearchIndex(changed: [(VaultFile, String)], present: Set<String>) {
+        guard let searchIndex else { return }
+        let removed = Array((indexedPaths ?? []).subtracting(present))
+        indexedPaths = (indexedPaths ?? []).subtracting(removed).union(changed.map(\.0.url.path))
+        let rows = changed.map { (path: $0.0.url.path, title: $0.0.title, modified: $0.0.modified, size: $0.0.size, text: $0.1) }
+        Task {
+            do {
+                try await searchIndex.upsert(rows)
+                try await searchIndex.remove(removed)
+            } catch { logger.error("Search index update failed: \(error.localizedDescription, privacy: .public)") }
+        }
     }
 
     /// Rebuilds tags, tasks, links, and backlinks from the disk cache plus the live text of open notes.
@@ -673,18 +720,31 @@ final class LibraryStore {
         if selectedURL == session.id { selectedURL = sessions.last?.id }
     }
 
+    /// Searches notes with filters (`tag:`, `path:`, `modified:`, `has:`, `title:`, `"phrase"`, `-word`).
     func search() {
         searchTask?.cancel()
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty, activeVault != nil else { searchHits = nil; isSearching = false; return }
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, activeVault != nil else { searchHits = nil; isSearching = false; return }
+        let parsed = SearchQuery.parse(text)
         // Open notes are searched with their unsaved text.
         var texts = contents
         for session in sessions { texts[session.id] = session.text }
-        let documents = files.map { SearchDocument(url: $0.url, title: $0.title, relativePath: $0.relativePath, text: texts[$0.url] ?? "") }
+        let documents = files.map {
+            SearchDocument(url: $0.url, title: $0.title, relativePath: $0.relativePath, text: texts[$0.url] ?? "",
+                           tags: tagsByFile[$0.url] ?? [], modified: $0.modified)
+        }
+        let index = files.count > Self.indexedSearchThreshold ? searchIndex : nil
+        let open = Set(sessions.map(\.id))
         isSearching = true
         searchTask = Task {
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-            let hits = await Task.detached(priority: .userInitiated) { SearchEngine.search(query, in: documents) }.value
+            var candidates = documents
+            if let index, let paths = try? await index.candidates(for: parsed) {
+                let set = Set(paths)
+                candidates = documents.filter { set.contains($0.url.path) || open.contains($0.url) }
+            }
+            let pool = candidates
+            let hits = await Task.detached(priority: .userInitiated) { SearchEngine.search(parsed, in: pool) }.value
             guard !Task.isCancelled else { return }
             searchHits = Dictionary(uniqueKeysWithValues: hits.enumerated().map { ($0.element.url, (rank: $0.offset, hit: $0.element)) })
             isSearching = false

@@ -207,8 +207,11 @@ public struct SearchDocument: Sendable {
     public let title: String
     public let relativePath: String
     public let text: String
-    public init(url: URL, title: String, relativePath: String, text: String) {
+    public let tags: [String]
+    public let modified: Date
+    public init(url: URL, title: String, relativePath: String, text: String, tags: [String] = [], modified: Date = .distantPast) {
         self.url = url; self.title = title; self.relativePath = relativePath; self.text = text
+        self.tags = tags; self.modified = modified
     }
 }
 
@@ -224,10 +227,25 @@ public struct SearchHit: Sendable, Equatable {
 public enum SearchEngine {
     /// Every term must appear in the title, path, or text. Title matches rank first, then match count.
     public static func search(_ query: String, in documents: [SearchDocument]) -> [SearchHit] {
-        let terms = query.split(whereSeparator: \.isWhitespace).map { SearchNormalizer.normalize(String($0)) }.filter { !$0.isEmpty }
-        guard !terms.isEmpty else { return [] }
+        search(SearchQuery.parse(query), in: documents)
+    }
+
+    /// Filters first, then ranks by the free-text terms. A filters-only query lists matches by recency.
+    public static func search(_ query: SearchQuery, in documents: [SearchDocument]) -> [SearchHit] {
+        let terms = query.textTerms.map(SearchNormalizer.normalize).filter { !$0.isEmpty }
+        let filtered = documents.filter(query.matchesFilters)
+        guard !terms.isEmpty else {
+            guard !query.isEmpty else { return [] }
+            return filtered.sorted { $0.modified > $1.modified }.map { document in
+                let first = ProseScanner.lines(of: FrontMatter(document.text).body).enumerated()
+                    .first { !$0.element.trimmingCharacters(in: .whitespaces).isEmpty }
+                return SearchHit(url: document.url, titleMatch: false, count: 0,
+                                 snippet: first.map { String($0.element).trimmingCharacters(in: .whitespaces) } ?? "",
+                                 line: (first?.offset ?? 0) + 1 + FrontMatter(document.text).bodyLineOffset)
+            }
+        }
         var hits: [SearchHit] = []
-        for document in documents {
+        for document in filtered {
             if Task.isCancelled { return [] }
             let title = SearchNormalizer.normalize(document.title)
             let path = SearchNormalizer.normalize(document.relativePath)
