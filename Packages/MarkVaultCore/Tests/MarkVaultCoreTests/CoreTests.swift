@@ -758,3 +758,38 @@ extension Result {
     #expect(html.contains("English 2026"))
     #expect(Bidi.localizeDigits("10:30", .arabic) == "١٠:٣٠")
 }
+
+// MARK: Graph, mentions, side-by-side diff
+
+@Test func forceLayoutPullsLinkedNotesTogether() {
+    var layout = ForceLayout(nodeCount: 6, edges: [(0, 1), (1, 2), (3, 4)])
+    layout.run(steps: 400)
+    func distance(_ a: Int, _ b: Int) -> Double {
+        let p = layout.positions[a], q = layout.positions[b]
+        return ((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y)).squareRoot()
+    }
+    // Linked notes settle near the link distance; two hops away is farther than one.
+    #expect(abs(distance(0, 1) - layout.linkDistance) < layout.linkDistance * 0.35)
+    #expect(abs(distance(3, 4) - layout.linkDistance) < layout.linkDistance * 0.35)
+    #expect(distance(0, 2) > distance(0, 1))
+    #expect(layout.isSettled)
+    #expect(layout.positions.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+    let again = { var l = ForceLayout(nodeCount: 6, edges: [(0, 1), (1, 2), (3, 4)]); l.run(steps: 400); return l.positions }()
+    #expect(again == layout.positions)   // deterministic
+}
+
+@Test func findsUnlinkedMentions() {
+    let text = "I read Garden Plan today.\nSee [[Garden Plan]] and [garden plan](x.md).\n`Garden Plan`\nGardenPlanning is different. garden plan!"
+    let mentions = MentionFinder.mentions(of: "Garden Plan", in: text)
+    #expect(mentions.map(\.line) == [1, 4])
+    let linked = MentionFinder.linking(mentions[1], to: "Garden Plan", in: text)
+    #expect(linked.hasSuffix("GardenPlanning is different. [[Garden Plan|garden plan]]!"))
+    #expect(MentionFinder.mentions(of: "باغ", in: "این باغ زیباست و باغبان").count == 1)
+}
+
+@Test func pairsDiffLinesSideBySide() {
+    let rows = LineDiff.sideBySide("a\nb\nc", "a\nB\nc\nd")
+    #expect(rows.count == 4)
+    #expect(rows[1].left?.text == "b" && rows[1].right?.text == "B")
+    #expect(rows[3].left == nil && rows[3].right?.text == "d")
+}

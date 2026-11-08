@@ -645,6 +645,78 @@ final class LibraryStore {
         return (notes, total)
     }
 
+    // MARK: Graph and mentions
+
+    var showGraph = false
+
+    /// Notes and resolved links for the graph. With `center`, only notes within `depth` links of it (either direction).
+    func graph(center: URL?, depth: Int) -> (nodes: [VaultFile], edges: [(Int, Int)]) {
+        var adjacency: [URL: Set<URL>] = [:]
+        for (source, links) in outgoingLinks {
+            for link in links {
+                guard let target = resolve(link.target, from: source), target != source else { continue }
+                adjacency[source, default: []].insert(target)
+                adjacency[target, default: []].insert(source)
+            }
+        }
+        var included = Set(files.map(\.url))
+        if let center {
+            var frontier: Set<URL> = [center]
+            included = [center]
+            for _ in 0..<max(1, depth) {
+                frontier = Set(frontier.flatMap { adjacency[$0] ?? [] }).subtracting(included)
+                included.formUnion(frontier)
+            }
+        }
+        let nodes = files.filter { included.contains($0.url) }
+        let index = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($0.element.url, $0.offset) })
+        var edges: [(Int, Int)] = []
+        var seen = Set<String>()
+        for (source, targets) in adjacency {
+            guard let a = index[source] else { continue }
+            for target in targets {
+                guard let b = index[target], a < b, seen.insert("\(a)-\(b)").inserted else { continue }
+                edges.append((a, b))
+            }
+        }
+        return (nodes, edges)
+    }
+
+    /// Notes that mention `url`'s title in plain text without linking to it.
+    func unlinkedMentions(of url: URL) async -> [(file: VaultFile, mention: MentionFinder.Mention)] {
+        let title = url.deletingPathExtension().lastPathComponent
+        let linking = Set((backlinks[url] ?? []).map(\.source.url))
+        var texts = contents
+        for session in sessions { texts[session.id] = session.text }
+        let candidates = files.filter { $0.url != url && !linking.contains($0.url) }.compactMap { file in texts[file.url].map { (file, $0) } }
+        return await Task.detached(priority: .utility) {
+            candidates.flatMap { file, text in MentionFinder.mentions(of: title, in: text).prefix(5).map { (file, $0) } }
+        }.value
+    }
+
+    /// Turns one plain mention into a wiki link (a version of the note is saved first).
+    func link(_ mention: MentionFinder.Mention, in file: VaultFile, to title: String) async {
+        guard let root = activeVault?.url else { return }
+        do {
+            if let session = sessions.first(where: { $0.id == file.url }) {
+                await session.snapshot(session.text, reason: "Before link update")
+                session.edit(MentionFinder.linking(mention, to: title, in: session.text))
+            } else {
+                let snapshot = try await fileService.read(file.url, root: root)
+                // The mention must still be where it was found.
+                guard NSMaxRange(mention.range) <= (snapshot.text as NSString).length,
+                      (snapshot.text as NSString).substring(with: mention.range).lowercased() == title.lowercased()
+                        || (snapshot.text as NSString).substring(with: mention.range).compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+                else { toast = String(localized: "That note changed. Try again."); return }
+                try await history.snapshot(snapshot.text, for: file.url, reason: "Before link update")
+                _ = try await fileService.save(MentionFinder.linking(mention, to: title, in: snapshot.text), at: file.url,
+                                               root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+                scheduleRefresh()
+            }
+            toast = String(localized: "Linked in \(file.title)")
+        } catch { report(error) }
+    }
+
     /// Handles a link clicked in the preview.
     func followLink(_ url: URL, from source: URL) {
         if url.scheme == "vault-copy", let session = sessions.first(where: { $0.id == source }) {

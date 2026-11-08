@@ -9,7 +9,9 @@ struct HistoryView: View {
     @State private var versions: [HistoryVersion] = []
     @State private var selection: HistoryVersion.ID?
     @State private var versionText = ""
-    @State private var showChanges = true
+    @State private var mode = Mode.changes
+    private enum Mode: Hashable { case changes, sideBySide, text }
+    private var showChanges: Bool { mode != .text }
     @State private var loadError: String?
 
     private var selected: HistoryVersion? { versions.first { $0.id == selection } }
@@ -32,16 +34,24 @@ struct HistoryView: View {
                         Text("No versions yet. MarkVault keeps the previous text every few minutes while you write.")
                             .font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
                     }
-                    ForEach(versions) { version in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(version.date, format: .relative(presentation: .named)).font(.system(size: 12, weight: .medium))
-                            HStack(spacing: 6) {
-                                Text(version.date, format: .dateTime.month(.abbreviated).day().hour().minute())
-                                Text("·")
-                                Text(version.reasonTitle)
-                            }.font(.system(size: 10)).foregroundStyle(.secondary)
-                            Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: 9)).foregroundStyle(.tertiary)
-                        }.padding(.vertical, 4).tag(version.id)
+                    // Timeline: versions grouped by day, newest first.
+                    ForEach(days, id: \.self) { day in
+                        Section(day.formatted(date: .complete, time: .omitted)) {
+                            ForEach(versions.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }) { version in
+                                HStack(alignment: .top, spacing: 10) {
+                                    VStack(spacing: 0) {
+                                        Circle().fill(version.reason == "Saved version" ? Color.accentColor : VaultStyle.accent.opacity(0.7))
+                                            .frame(width: 9, height: 9).padding(.top, 4)
+                                        Rectangle().fill(.quaternary).frame(width: 1.5)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(version.date, format: .dateTime.hour().minute()).font(.system(size: 12, weight: .medium))
+                                        Text(version.reasonTitle).font(.system(size: 10)).foregroundStyle(.secondary)
+                                        Text(version.size.formatted(.byteCount(style: .file))).font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    }
+                                }.padding(.vertical, 2).tag(version.id)
+                            }
+                        }
                     }
                 }
                 .listStyle(.sidebar)
@@ -50,9 +60,10 @@ struct HistoryView: View {
                 VStack(spacing: 0) {
                     if let selected {
                         HStack {
-                            Picker("Show", selection: $showChanges) {
-                                Text("Changes since").tag(true)
-                                Text("Full text").tag(false)
+                            Picker("Show", selection: $mode) {
+                                Text("Changes since").tag(Mode.changes)
+                                Text("Side by side").tag(Mode.sideBySide)
+                                Text("Full text").tag(Mode.text)
                             }.pickerStyle(.segmented).labelsHidden().fixedSize()
                             Spacer()
                             if showChanges {
@@ -63,7 +74,9 @@ struct HistoryView: View {
                         }.font(.caption).padding(12)
                         Divider()
                         ScrollView {
-                            if showChanges { DiffList(lines: diff) } else {
+                            if mode == .changes { DiffList(lines: diff) }
+                            else if mode == .sideBySide { SideBySideDiff(rows: LineDiff.sideBySide(versionText, session.text)) }
+                            else {
                                 Text(versionText).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                             }
@@ -102,6 +115,10 @@ struct HistoryView: View {
         .frame(width: 860, height: 600)
         .task { await load() }
         .onChange(of: selection) { _, _ in Task { await loadSelected() } }
+    }
+
+    private var days: [Date] {
+        Array(Set(versions.map { Calendar.current.startOfDay(for: $0.date) })).sorted(by: >)
     }
 
     private var diff: [LineDiff.Line] { LineDiff.compare(versionText, session.text) }
@@ -144,5 +161,36 @@ private struct DiffList: View {
                 .background(line.kind == .added ? Color.green.opacity(0.10) : line.kind == .removed ? Color.red.opacity(0.10) : .clear)
             }
         }.padding(.vertical, 10)
+    }
+}
+
+/// Two columns: this version on the left, the current text on the right, changed lines highlighted.
+private struct SideBySideDiff: View {
+    let rows: [LineDiff.Row]
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text("This version").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Now").frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.caption.bold()).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            LazyVStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(alignment: .top, spacing: 1) {
+                        cell(row.left, changed: row.left?.kind == .removed, color: .red)
+                        cell(row.right, changed: row.right?.kind == .added, color: .green)
+                    }
+                }
+            }
+        }.padding(.vertical, 6)
+    }
+
+    private func cell(_ line: LineDiff.Line?, changed: Bool, color: Color) -> some View {
+        Text(line.map { $0.text.isEmpty ? " " : $0.text } ?? " ")
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(changed ? .primary : .secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.vertical, 2)
+            .background(changed ? color.opacity(0.10) : line == nil ? Color.primary.opacity(0.03) : .clear)
+            .textSelection(.enabled)
     }
 }

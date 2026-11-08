@@ -132,6 +132,8 @@ struct MarkVaultApp: App {
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
                 Button("Live") { store.session?.mode = .live }.keyboardShortcut("4", modifiers: [.command, .option])
                 Divider()
+                Button("Graph") { store.showGraph = true }.keyboardShortcut("g", modifiers: [.command, .option])
+                    .disabled(store.activeVault == nil)
                 Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(.return, modifiers: [.command, .option])
                     .disabled(store.session == nil)
                 Toggle("Reader Mode", isOn: $store.readerMode).keyboardShortcut("r", modifiers: [.command, .option])

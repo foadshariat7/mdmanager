@@ -87,6 +87,13 @@ struct DocumentInspector: View {
 private struct LinksPanel: View {
     @Bindable var store: LibraryStore
     let session: DocumentSession
+    @State private var mentions: [(file: VaultFile, mention: MentionFinder.Mention)] = []
+    @State private var searchedMentions = false
+
+    private func loadMentions() async {
+        mentions = await store.unlinkedMentions(of: session.id)
+        searchedMentions = true
+    }
 
     var body: some View {
         let backlinks = store.backlinks[session.id] ?? []
@@ -107,6 +114,30 @@ private struct LinksPanel: View {
                             .multilineTextAlignment(.leading)
                     }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Open \(link.source.relativePath) at line \(link.line)")
+            }
+            Divider().padding(.vertical, 12)
+            Text("UNLINKED MENTIONS").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+                .padding(.bottom, 8)
+            if mentions.isEmpty {
+                Text(searchedMentions ? "No other note mentions “\(session.title)” without linking it." : "Looking for mentions…")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(mentions.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .top, spacing: 6) {
+                    Button { Task { await store.open(item.file.url, line: item.mention.line) } } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.file.title).font(.system(size: 11, weight: .medium))
+                            Text(item.mention.context).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Button("Link") {
+                        Task {
+                            await store.link(item.mention, in: item.file, to: session.title)
+                            await loadMentions()
+                        }
+                    }.controlSize(.small).help("Turn this mention into [[\(session.title)]]")
+                }.padding(.vertical, 4)
             }
             Divider().padding(.vertical, 12)
             Text("IN THIS NOTE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
@@ -132,5 +163,7 @@ private struct LinksPanel: View {
                 }.buttonStyle(.plain).help(destination == nil ? "Not created yet. Click to create it." : "Open note")
             }
         }
+        // Re-scan when the note or its backlinks change.
+        .task(id: "\(session.id.path)#\(store.backlinks[session.id]?.count ?? 0)") { await loadMentions() }
     }
 }
