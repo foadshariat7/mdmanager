@@ -27,7 +27,13 @@ final class DocumentSession: Identifiable {
     var isDirty: Bool { text != savedText }
     /// Set while the note's file is being renamed or moved, so no keystroke goes to the old path.
     var isReadOnly = false
-    var words: Int { text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
+    var words: Int { WritingStats.words(in: text) }
+    /// Word goal from the note's `goal:` front matter, or the app default (0 = none).
+    var defaultGoal = 0
+    var goal: Int? { WritingStats.goal(in: text) ?? (defaultGoal > 0 ? defaultGoal : nil) }
+    /// Reports words added by typing (never negative), for daily totals and streaks.
+    @ObservationIgnored var onWordsWritten: ((Int) -> Void)?
+    @ObservationIgnored private var lastWordCount: Int?
     var readingMinutes: Int { max(1, words / 220) }
     @ObservationIgnored private let files: FileService
     @ObservationIgnored private let recovery: RecoveryService
@@ -56,6 +62,7 @@ final class DocumentSession: Identifiable {
         self.recovery = recovery
         self.history = history
         scheduleRender()
+        lastWordCount = (snapshot.text as NSString).length < 1_000_000 ? WritingStats.words(in: snapshot.text) : nil
     }
 
     func edit(_ value: String) {
@@ -65,6 +72,12 @@ final class DocumentSession: Identifiable {
         direction = Self.resolveDirection(value, default: defaultDirection)
         scheduleRender()
         onTextChange?(self)
+        // Track words written (skipped for very large notes to keep typing instant).
+        if (value as NSString).length < 1_000_000 {
+            let count = WritingStats.words(in: value)
+            if let last = lastWordCount, count > last { onWordsWritten?(count - last) }
+            lastWordCount = count
+        }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             guard let self else { return }

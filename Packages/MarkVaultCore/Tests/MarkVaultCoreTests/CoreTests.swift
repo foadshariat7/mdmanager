@@ -813,3 +813,18 @@ extension Result {
     #expect(deck[1].notes == "Secret")
     #expect(Presentation.theme(in: source) == .midnight)
 }
+
+@Test func countsWordsGoalsAndStreaks() {
+    #expect(WritingStats.words(in: "---\ngoal: 500\n---\n# Title here\n\n- one, two\n| a | b |\nسلام دنیا") == 8)
+    #expect(WritingStats.goal(in: "---\ngoal: 1,000 words\n---\n") == 1000)
+    #expect(WritingStats.goal(in: "no goal") == nil)
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let today = Date(timeIntervalSince1970: 1_794_000_000) // 2026-11-06
+    let log = ["2026-11-06": 300, "2026-11-05": 260, "2026-11-04": 250, "2026-11-03": 10, "2026-11-02": 900]
+    #expect(WritingStats.streak(log: log, today: today, threshold: 250, calendar: calendar) == 3)
+    // Today not reached yet: the streak through yesterday still counts.
+    let partial = ["2026-11-06": 20, "2026-11-05": 260, "2026-11-04": 250]
+    #expect(WritingStats.streak(log: partial, today: today, threshold: 250, calendar: calendar) == 2)
+    #expect(WritingStats.streak(log: [:], today: today, threshold: 250, calendar: calendar) == 0)
+}

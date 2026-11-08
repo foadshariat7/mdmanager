@@ -14,6 +14,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var typewriter = false
     /// Live mode: Markdown styled in place, markers hidden away from the caret.
     var live = false
+    /// Focus mode: dim everything except the current paragraph or sentence.
+    var dimming: LibraryStore.FocusDimming = .off
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session) }
 
@@ -60,6 +62,10 @@ struct MarkdownEditor: NSViewRepresentable {
         guard let text = scroll.documentView as? VaultTextView else { return }
         text.noteTitles = noteTitles
         context.coordinator.fontSize = fontSize
+        if context.coordinator.dimming != dimming {
+            context.coordinator.dimming = dimming
+            context.coordinator.applyDimming()
+        }
         if context.coordinator.live != live {
             context.coordinator.live = live
             context.coordinator.highlight()
@@ -141,6 +147,32 @@ struct MarkdownEditor: NSViewRepresentable {
         var wasTypewriter = false
         var live = false
         var fontSize = 17.0
+        var dimming: LibraryStore.FocusDimming = .off
+
+        /// Dims text outside the current paragraph or sentence using temporary layout attributes,
+        /// which never touch the note's text or its stored styling.
+        func applyDimming() {
+            guard let textView, let layout = textView.layoutManager else { return }
+            let ns = textView.string as NSString
+            let full = NSRange(location: 0, length: ns.length)
+            layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+            guard dimming != .off, ns.length > 0, ns.length < 2_000_000 else { return }
+            let caret = min(textView.selectedRange().location, ns.length)
+            var active = ns.paragraphRange(for: NSRange(location: caret, length: 0))
+            if dimming == .sentence {
+                ns.enumerateSubstrings(in: active, options: .bySentences) { _, range, _, stop in
+                    if caret >= range.location && caret <= NSMaxRange(range) { active = range; stop.pointee = true }
+                }
+            }
+            let dim = NSColor.labelColor.withAlphaComponent(0.25)
+            if active.location > 0 {
+                layout.addTemporaryAttribute(.foregroundColor, value: dim, forCharacterRange: NSRange(location: 0, length: active.location))
+            }
+            if NSMaxRange(active) < ns.length {
+                layout.addTemporaryAttribute(.foregroundColor, value: dim,
+                                             forCharacterRange: NSRange(location: NSMaxRange(active), length: ns.length - NSMaxRange(active)))
+            }
+        }
         private var styledCaretLine: NSRange?
         var lastPreviewScroll: ScrollRequest?
         /// While following the preview, don't publish the editor position back to it.
@@ -227,6 +259,7 @@ struct MarkdownEditor: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
+            if dimming != .off { applyDimming() }
             // Live mode reveals markers on the caret's line, so restyle when the caret changes lines.
             if live, let textView, !highlighting {
                 let ns = textView.string as NSString

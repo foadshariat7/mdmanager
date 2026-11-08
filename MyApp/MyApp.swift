@@ -157,6 +157,18 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("Focus and goals") {
+                    Picker("In Focus mode, highlight", selection: $store.focusDimming) {
+                        Text("Everything").tag(LibraryStore.FocusDimming.off)
+                        Text("Current paragraph").tag(LibraryStore.FocusDimming.paragraph)
+                        Text("Current sentence").tag(LibraryStore.FocusDimming.sentence)
+                    }
+                    Stepper("Daily goal: \(store.dailyWordGoal) words", value: $store.dailyWordGoal, in: 50...10_000, step: 50)
+                    Stepper(store.defaultNoteGoal == 0 ? "Note goal: none" : "Note goal: \(store.defaultNoteGoal) words",
+                            value: $store.defaultNoteGoal, in: 0...100_000, step: 250)
+                    Text("A note can set its own goal with goal: 1000 in its front matter. Days that reach the daily goal build your streak.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Section("Writing direction") {
                     Picker("Notes without a direction", selection: $store.defaultDirection) {
                         Text("Automatic (first letter)").tag(TextDirection.auto)
@@ -200,7 +212,11 @@ struct MarkVaultApp: App {
                         Text("The vault that is open").tag("")
                         ForEach(store.vaults) { vault in Text(vault.name).tag(vault.url.path) }
                     }
-                    TextField("Inbox note", text: $store.inboxName, prompt: Text(verbatim: "Inbox"))
+                    Picker("Each capture", selection: $store.captureAsSeparateNotes) {
+                        Text("Adds to one Inbox note").tag(false)
+                        Text("Becomes a note in an Inbox folder").tag(true)
+                    }
+                    TextField(store.captureAsSeparateNotes ? "Inbox folder" : "Inbox note", text: $store.inboxName, prompt: Text(verbatim: "Inbox"))
                 }
                 Section("Folders in each vault") {
                     TextField("Daily notes", text: $store.dailyFolder, prompt: Text(verbatim: "Daily"))

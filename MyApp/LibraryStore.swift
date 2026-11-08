@@ -61,6 +61,35 @@ final class LibraryStore {
         didSet { UserDefaults.standard.set(digits.rawValue, forKey: "digits"); applyRenderOptions() }
     }
 
+    // MARK: Writing goals and streaks
+
+    enum FocusDimming: String, CaseIterable { case off, paragraph, sentence }
+    var focusDimming = FocusDimming(rawValue: UserDefaults.standard.string(forKey: "focusDimming") ?? "") ?? .paragraph {
+        didSet { UserDefaults.standard.set(focusDimming.rawValue, forKey: "focusDimming") }
+    }
+    /// Words per day that count toward a streak.
+    var dailyWordGoal = UserDefaults.standard.object(forKey: "dailyWordGoal") as? Int ?? 250 {
+        didSet { UserDefaults.standard.set(dailyWordGoal, forKey: "dailyWordGoal") }
+    }
+    /// Word goal for notes without `goal:` (0 = none).
+    var defaultNoteGoal = UserDefaults.standard.integer(forKey: "defaultNoteGoal") {
+        didSet {
+            UserDefaults.standard.set(defaultNoteGoal, forKey: "defaultNoteGoal")
+            sessions.forEach { $0.defaultGoal = defaultNoteGoal }
+        }
+    }
+    /// Words written per day (`yyyy-MM-dd`), kept for 400 days.
+    private(set) var writingLog: [String: Int] = UserDefaults.standard.dictionary(forKey: "writingLog") as? [String: Int] ?? [:]
+    var wordsToday: Int { writingLog[WritingStats.dayKey(.now)] ?? 0 }
+    var streak: Int { WritingStats.streak(log: writingLog, threshold: max(1, dailyWordGoal)) }
+
+    func recordWords(_ count: Int) {
+        let key = WritingStats.dayKey(.now)
+        writingLog[key, default: 0] += count
+        if writingLog.count > 400, let oldest = writingLog.keys.sorted().first { writingLog.removeValue(forKey: oldest) }
+        UserDefaults.standard.set(writingLog, forKey: "writingLog")
+    }
+
     /// Distraction-free reading: the preview alone, without library or toolbars.
     var readerMode = false {
         didSet {
@@ -560,6 +589,41 @@ final class LibraryStore {
     }
 
     /// Appends to `Inbox.md` at the root of the active vault, creating it if needed. Returns true on success.
+    /// Save each capture as its own note in an Inbox folder (instead of appending to one Inbox note).
+    var captureAsSeparateNotes = UserDefaults.standard.bool(forKey: "captureAsSeparateNotes") {
+        didSet { UserDefaults.standard.set(captureAsSeparateNotes, forKey: "captureAsSeparateNotes") }
+    }
+
+    /// Creates `Inbox/2026-11-08 1430 First words.md` holding the capture.
+    private func captureAsNote(_ entry: String, asTask: Bool, folderName: String, root: URL) async -> Bool {
+        let text = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        let folder = root.appendingPathComponent(folderName, isDirectory: true)
+        let stamp = DailyNote.name(for: .now) + " " + Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+            .replacingOccurrences(of: ":", with: "")
+        let firstWords = text.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ")
+            .filter { !"/:\\".contains($0) }
+        let name = (stamp + " " + firstWords).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        let body = asTask ? "- [ ] " + text + "\n" : text + "\n"
+        do {
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                _ = try await fileService.createFolder(folderName, in: root, root: root)
+            }
+            var attempt = 1
+            while true {
+                do {
+                    _ = try await fileService.create(attempt == 1 ? name : "\(name) \(attempt)", text: body, in: folder, root: root)
+                    break
+                } catch CocoaError.fileWriteFileExists where attempt < 50 { attempt += 1 }
+            }
+            toast = String(localized: "Saved to \(folderName)")
+            scheduleRefresh()
+            return true
+        } catch {
+            report(error, context: String(localized: "Your capture was not saved."))
+            return false
+        }
+    }
+
     /// The vault quick capture writes to: the chosen one if it is still available, otherwise the open vault.
     var captureVault: VaultLocation? {
         vaults.first { !captureVaultPath.isEmpty && $0.url.path == captureVaultPath } ?? activeVault
@@ -570,6 +634,7 @@ final class LibraryStore {
         let title: String
         do { title = try FileService.validName(inboxName.isEmpty ? "Inbox" : inboxName) }
         catch { report(error, context: String(localized: "Check the inbox name in Settings.")); return false }
+        if captureAsSeparateNotes { return await captureAsNote(entry, asTask: asTask, folderName: title, root: root) }
         let inbox = root.appendingPathComponent(title + ".md")
         do {
             if let session = sessions.first(where: { $0.id.standardizedFileURL == inbox.standardizedFileURL }) {
@@ -849,6 +914,8 @@ final class LibraryStore {
             let snapshot = try await fileService.read(url, root: vault.url)
             let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
             session.defaultDirection = defaultDirection
+            session.defaultGoal = defaultNoteGoal
+            session.onWordsWritten = { [weak self] in self?.recordWords($0) }
             session.setNoteKeys(noteKeys)
             session.onTextChange = { [weak self] in self?.scheduleLiveIndex($0) }
             session.configure(options: renderOptions)

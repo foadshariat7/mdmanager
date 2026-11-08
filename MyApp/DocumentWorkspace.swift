@@ -107,7 +107,8 @@ struct DocumentWorkspace: View {
                             MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
                                            showLineNumbers: lineNumbers, softWrap: softWrap,
                                            noteTitles: store.files.map(\.title), typewriter: store.focusMode,
-                                           live: session.mode == .live)
+                                           live: session.mode == .live,
+                                           dimming: store.focusMode ? store.focusDimming : .off)
                         }
                         .frame(minWidth: 220)
                     }
@@ -121,14 +122,14 @@ struct DocumentWorkspace: View {
                         .frame(width: 220)
                 }
             }
-            if !store.isDistractionFree { DocumentStatusBar(session: session) }
+            if !store.isDistractionFree { DocumentStatusBar(store: store, session: session) }
         }
         .background(Color(nsColor: .textBackgroundColor))
         .overlay(alignment: .topTrailing) {
             if store.isDistractionFree {
                 HStack(spacing: 10) {
                     if store.focusMode {
-                        Text("\(session.words) words").monospacedDigit()
+                        Text(session.goal.map { "\(session.words) / \($0) words" } ?? "\(session.words) words").monospacedDigit()
                         Button("Exit Focus") { store.focusMode = false }.help("Exit focus mode (⌥⌘↩)")
                     } else {
                         Text("\(session.readingMinutes) min read").monospacedDigit()
@@ -176,13 +177,28 @@ private struct WorkspaceTabs: View {
 }
 
 private struct DocumentStatusBar: View {
+    let store: LibraryStore
     let session: DocumentSession
     var body: some View {
         HStack(spacing: 16) {
-            Text("\(session.words) words")
+            if let goal = session.goal {
+                HStack(spacing: 5) {
+                    Gauge(value: Double(min(session.words, goal)), in: 0...Double(goal)) { EmptyView() }
+                        .gaugeStyle(.accessoryCircularCapacity).scaleEffect(0.35).frame(width: 14, height: 14)
+                        .tint(session.words >= goal ? .green : VaultStyle.accent)
+                    Text("\(session.words) / \(goal) words").monospacedDigit()
+                }.help("Word goal for this note (set goal: in front matter or a default in Settings)")
+            } else {
+                Text("\(session.words) words")
+            }
             Text("\(session.text.count) characters")
             Text("\(session.readingMinutes) min read")
             Spacer()
+            Text("\(store.wordsToday) today").monospacedDigit().help("Words written today")
+            if store.streak > 0 {
+                Label("\(store.streak)-day streak", systemImage: "flame").foregroundStyle(.orange)
+                    .help("Days in a row with at least \(store.dailyWordGoal) words written")
+            }
             Text("Markdown")
             Text("UTF-8")
             Label(session.direction.title, systemImage: session.direction.icon)
