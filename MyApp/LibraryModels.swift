@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import SwiftData
 import MarkVaultCore
 
@@ -19,11 +20,14 @@ final class NoteMetadata {
     @Attribute(.unique) var path: String
     var favorite: Bool
     var lastOpened: Date?
+    /// `LabelColor` raw value, or "" for no label (older records may hold "sage", which means none).
     var color: String
+    /// Position in the custom sort order; nil until the user arranges notes by hand.
+    var sortIndex: Double?
     init(path: String, favorite: Bool = false) {
         self.path = path
         self.favorite = favorite
-        color = "sage"
+        color = ""
     }
 }
 
@@ -241,5 +245,92 @@ extension HistoryVersion {
         case "Replaced disk version": String(localized: "Replaced disk version")
         default: reason
         }
+    }
+}
+
+/// Finder-style colour labels for notes.
+enum LabelColor: String, CaseIterable, Identifiable {
+    case red, orange, yellow, green, blue, purple, gray
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        case .gray: String(localized: "Gray")
+        }
+    }
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .blue: .blue
+        case .purple: .purple
+        case .gray: .gray
+        }
+    }
+}
+
+enum NoteSort: String, CaseIterable, Identifiable {
+    case name, modified, size, custom
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .name: String(localized: "Name")
+        case .modified: String(localized: "Last modified")
+        case .size: String(localized: "Size")
+        case .custom: String(localized: "Custom order")
+        }
+    }
+}
+
+enum BrowserLayout: String, CaseIterable, Identifiable {
+    case list, grid, outline
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .list: String(localized: "List")
+        case .grid: String(localized: "Grid")
+        case .outline: String(localized: "Outline")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .list: "list.bullet"
+        case .grid: "square.grid.2x2"
+        case .outline: "list.bullet.indent"
+        }
+    }
+}
+
+/// A folder or note in the note list's outline layout.
+struct OutlineItem: Identifiable {
+    let id: String
+    let name: String
+    let file: VaultFile?
+    var children: [OutlineItem]?
+
+    /// Builds a folder tree containing only `files`, folders first, each level sorted by `order`.
+    static func tree(_ files: [VaultFile]) -> [OutlineItem] {
+        func build(_ files: [VaultFile], depth: Int, prefix: String) -> [OutlineItem] {
+            var folders: [String: [VaultFile]] = [:]
+            var leaves: [OutlineItem] = []
+            for file in files {
+                let parts = file.relativePath.split(separator: "/")
+                if parts.count > depth + 1 { folders[String(parts[depth]), default: []].append(file) }
+                else { leaves.append(OutlineItem(id: file.url.path, name: file.title, file: file, children: nil)) }
+            }
+            let folderItems = folders.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { name in
+                OutlineItem(id: prefix + name + "/", name: name, file: nil,
+                            children: build(folders[name] ?? [], depth: depth + 1, prefix: prefix + name + "/"))
+            }
+            return folderItems + leaves
+        }
+        return build(files, depth: 0, prefix: "")
     }
 }

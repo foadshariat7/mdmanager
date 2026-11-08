@@ -25,7 +25,14 @@ final class LibraryStore {
     var quickOpen = false
     var showInspector = true
     var showShortcuts = false
-    var sortByDate = false
+    var sortOrder = NoteSort(rawValue: UserDefaults.standard.string(forKey: "sortOrder") ?? "") ?? .name {
+        didSet { UserDefaults.standard.set(sortOrder.rawValue, forKey: "sortOrder") }
+    }
+    /// Colour label per note path.
+    private(set) var labels: [String: LabelColor] = [:]
+    /// Custom sort position per note path.
+    private(set) var customOrder: [String: Double] = [:]
+    var labelFilter: LabelColor?
     var theme: PreviewTheme = .system {
         didSet { sessions.forEach { $0.configure(theme: theme, fontSize: fontSize) } }
     }
@@ -76,6 +83,7 @@ final class LibraryStore {
                 return false
             }
             if let searchHits, searchHits[file.url] == nil { return false }
+            if let labelFilter, labels[file.url.path] != labelFilter { return false }
             switch section {
             case .all: return true
             case .favorites: return favorites.contains(file.url.path)
@@ -84,7 +92,18 @@ final class LibraryStore {
             }
         }
         if let searchHits { return result.sorted { (searchHits[$0.url]?.rank ?? .max) < (searchHits[$1.url]?.rank ?? .max) } }
-        return sortByDate ? result.sorted { $0.modified > $1.modified } : result
+        switch sortOrder {
+        case .name: return result
+        case .modified: return result.sorted { $0.modified > $1.modified }
+        case .size: return result.sorted { $0.size > $1.size }
+        case .custom:
+            // Arranged notes first in their order; the rest keep name order after them.
+            return result.enumerated().sorted { lhs, rhs in
+                let left = customOrder[lhs.element.url.path] ?? Double(1_000_000 + lhs.offset)
+                let right = customOrder[rhs.element.url.path] ?? Double(1_000_000 + rhs.offset)
+                return left < right
+            }.map(\.element)
+        }
     }
 
     let fileService = FileService()
@@ -142,6 +161,8 @@ final class LibraryStore {
                     metadata[record.path] = record
                     if record.favorite { favorites.insert(record.path) }
                     if record.lastOpened != nil { recent.insert(record.path) }
+                    if let label = LabelColor(rawValue: record.color) { labels[record.path] = label }
+                    if let index = record.sortIndex { customOrder[record.path] = index }
                 }
             }
         } catch { errorMessage = String(localized: "Library metadata could not be opened: \(error.localizedDescription)") }
@@ -234,6 +255,7 @@ final class LibraryStore {
         section = .all
         folderFilter = nil
         tagFilter = nil
+        labelFilter = nil
         query = ""
         searchHits = nil
         UserDefaults.standard.set(vault.url.path, forKey: "lastVault")
@@ -581,6 +603,32 @@ final class LibraryStore {
         return new
     }
 
+    func setLabel(_ label: LabelColor?, for url: URL) {
+        let item = record(url)
+        item.color = label?.rawValue ?? ""
+        labels[url.path] = label
+        do { try container?.mainContext.save() } catch { report(error) }
+    }
+
+    /// Places `moved` notes just before `target` in the custom order (switching to it if needed).
+    func arrange(_ moved: [URL], before target: URL) {
+        if sortOrder != .custom { sortOrder = .custom }
+        var order = visibleFiles.map(\.url).filter { !moved.contains($0) }
+        let index = order.firstIndex(of: target) ?? order.endIndex
+        order.insert(contentsOf: moved.filter { url in files.contains { $0.url == url } }, at: index)
+        for (position, url) in order.enumerated() {
+            record(url).sortIndex = Double(position)
+            customOrder[url.path] = Double(position)
+        }
+        do { try container?.mainContext.save() } catch { report(error) }
+    }
+
+    /// Keeps per-note state (labels, custom order) attached when a note's path changes.
+    private func movePathState(from old: String, to new: String) {
+        if let label = labels.removeValue(forKey: old) { labels[new] = label }
+        if let index = customOrder.removeValue(forKey: old) { customOrder[new] = index }
+    }
+
     func toggleFavorite(_ url: URL) {
         let item = record(url)
         item.favorite.toggle()
@@ -748,6 +796,7 @@ final class LibraryStore {
                     item.path = newPath
                     metadata[newPath] = item
                     if favorites.remove(oldPath) != nil { favorites.insert(newPath) }
+                    movePathState(from: oldPath, to: String(newPath))
                     if recent.remove(oldPath) != nil { recent.insert(newPath) }
                 }
                 try container?.mainContext.save()
@@ -810,6 +859,7 @@ final class LibraryStore {
                 item.path = destination.path
                 metadata[destination.path] = item
                 if favorites.remove(url.path) != nil { favorites.insert(destination.path) }
+                movePathState(from: url.path, to: destination.path)
                 try container?.mainContext.save()
                 let updated = await updateLinks(moves: [url: destination])
                 await refresh()
@@ -965,6 +1015,7 @@ final class LibraryStore {
                 item.path = destination.path
                 metadata[destination.path] = item
                 if favorites.remove(url.path) != nil { favorites.insert(destination.path) }
+                movePathState(from: url.path, to: destination.path)
                 try container?.mainContext.save()
                 let updated = await updateLinks(moves: [url: destination])
                 await refresh()

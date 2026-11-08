@@ -43,11 +43,12 @@ struct LibrarySidebar: View {
                     VStack(spacing: 3) {
                         ForEach(LibrarySection.allCases) { section in
                             SidebarRow(title: section.title, icon: section.icon,
-                                       selected: store.section == section && store.folderFilter == nil && store.tagFilter == nil,
+                                       selected: store.section == section && store.folderFilter == nil && store.tagFilter == nil && store.labelFilter == nil,
                                        count: count(section)) {
                                 store.section = section
                                 store.folderFilter = nil
                                 store.tagFilter = nil
+                                store.labelFilter = nil
                             }
                         }
                     }
@@ -107,6 +108,31 @@ struct LibrarySidebar: View {
                                 Label("Open vault", systemImage: "plus").font(.system(size: 12))
                                     .foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)
                             }.buttonStyle(.plain).help("Open another folder as a vault")
+                        }
+                    }
+                    let usedLabels = LabelColor.allCases.filter { label in store.files.contains { store.labels[$0.url.path] == label } }
+                    if !usedLabels.isEmpty {
+                        VStack(alignment: .leading, spacing: 7) {
+                            SidebarCaption(title: "LABELS")
+                            ForEach(usedLabels) { label in
+                                Button {
+                                    store.labelFilter = store.labelFilter == label ? nil : label
+                                    store.section = .all
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        Circle().fill(label.color).frame(width: 9, height: 9)
+                                        Text(label.title)
+                                        Spacer()
+                                        Text("\(store.files.filter { store.labels[$0.url.path] == label }.count)")
+                                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                                    }
+                                    .font(.system(size: 12))
+                                    .padding(.horizontal, 11).padding(.vertical, 5)
+                                    .background(store.labelFilter == label ? VaultStyle.softAccent : .clear,
+                                                in: RoundedRectangle(cornerRadius: 6))
+                                    .contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityAddTraits(store.labelFilter == label ? .isSelected : [])
+                            }
                         }
                     }
                     if !store.tags.isEmpty {

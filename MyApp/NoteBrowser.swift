@@ -4,7 +4,7 @@ import MarkVaultCore
 
 struct NoteBrowser: View {
     @Bindable var store: LibraryStore
-    @State private var grid = false
+    @AppStorage("browserLayout") private var layout = BrowserLayout.list
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,18 +37,22 @@ struct NoteBrowser: View {
 
             HStack {
                 Menu {
-                    Button("Name") { store.sortByDate = false }
-                    Button("Last modified") { store.sortByDate = true }
+                    Picker("Sort by", selection: $store.sortOrder) {
+                        ForEach(NoteSort.allCases) { Text($0.title).tag($0) }
+                    }.pickerStyle(.inline)
                 } label: {
                     HStack(spacing: 4) {
-                        Text(store.sortByDate ? "LAST MODIFIED" : "NAME")
+                        Text(store.searchHits == nil ? store.sortOrder.title.uppercased() : String(localized: "BEST MATCH"))
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     }.font(.system(size: 9, weight: .medium)).tracking(0.8)
-                }.menuStyle(.borderlessButton).fixedSize()
+                }.menuStyle(.borderlessButton).fixedSize().help("Sort notes")
                 Spacer()
-                Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2") }.accessibilityLabel(Text("Toggle list and grid"))
-                    .buttonStyle(.plain).help("Toggle list and grid")
-            }.foregroundStyle(.secondary).padding(.horizontal, 22).padding(.vertical, 15)
+                Picker("Layout", selection: $layout) {
+                    ForEach(BrowserLayout.allCases) { option in
+                        Image(systemName: option.icon).accessibilityLabel(Text(option.title)).help(option.title).tag(option)
+                    }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }.foregroundStyle(.secondary).padding(.horizontal, 22).padding(.vertical, 12)
             Divider().opacity(0.5)
 
             if store.visibleFiles.isEmpty {
@@ -59,36 +63,47 @@ struct NoteBrowser: View {
                 } actions: {
                     Button("New Note") { store.promptForNote() }
                 }
+            } else if layout == .outline {
+                List {
+                    OutlineGroup(OutlineItem.tree(store.visibleFiles), children: \.children) { item in
+                        if let file = item.file {
+                            Button { open(file) } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "doc.text").foregroundStyle(store.selectedURL == file.url ? VaultStyle.accent : .secondary)
+                                    Text(file.title).lineLimit(1)
+                                    if let label = store.labels[file.url.path] { Circle().fill(label.color).frame(width: 7, height: 7) }
+                                    Spacer(minLength: 0)
+                                }.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .fontWeight(store.selectedURL == file.url ? .semibold : .regular)
+                            .contextMenu { NoteContextMenu(store: store, file: file) }
+                            .draggable(file.url)
+                        } else {
+                            Label(item.name, systemImage: "folder").foregroundStyle(.secondary)
+                        }
+                    }
+                }.listStyle(.sidebar).scrollContentBackground(.hidden)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.flexible())], spacing: grid ? 12 : 1) {
+                    LazyVGrid(columns: layout == .grid ? [GridItem(.adaptive(minimum: 170), spacing: 12)] : [GridItem(.flexible())],
+                              spacing: layout == .grid ? 12 : 1) {
                         ForEach(store.visibleFiles) { file in
-                            let hit = store.searchHits?[file.url]?.hit
                             NoteRow(file: file, selected: store.selectedURL == file.url,
                                     favorite: store.favorites.contains(file.url.path),
-                                    tags: store.tagsByFile[file.url] ?? [], card: grid,
-                                    hit: hit, query: store.query) {
-                                Task {
-                                    if let hit, hit.line > 0 { await store.open(file.url, line: hit.line) }
-                                    else { await store.open(file.url) }
-                                }
-                            }
-                            .contextMenu {
-                                Button("Open") { Task { await store.open(file.url) } }
-                                Button(store.favorites.contains(file.url.path) ? "Remove Favorite" : "Add to Favorites") {
-                                    store.toggleFavorite(file.url)
-                                }
-                                Divider()
-                                Button("Rename…") { store.rename(file.url) }
-                                Button("Duplicate") { store.duplicate(file.url) }
-                                Button("Move to Folder…") { store.move(file.url) }
-                                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
-                                Divider()
-                                Button("Move to Trash", role: .destructive) { store.trash(file.url) }
-                            }
+                                    label: store.labels[file.url.path],
+                                    tags: store.tagsByFile[file.url] ?? [], card: layout == .grid,
+                                    hit: store.searchHits?[file.url]?.hit, query: store.query) { open(file) }
+                            .contextMenu { NoteContextMenu(store: store, file: file) }
                             .draggable(file.url)
+                            // Dropping a note on another arranges it there (custom order).
+                            .dropDestination(for: URL.self) { urls, _ in
+                                guard store.searchHits == nil, !urls.contains(file.url) else { return false }
+                                store.arrange(urls, before: file.url)
+                                return true
+                            }
                         }
-                    }.padding(grid ? 12 : 7)
+                    }.padding(layout == .grid ? 12 : 7)
                 }
             }
             Spacer(minLength: 0)
@@ -107,12 +122,50 @@ struct NoteBrowser: View {
         }
         .background(Color(nsColor: .controlBackgroundColor))
     }
+
+    private func open(_ file: VaultFile) {
+        Task {
+            if let hit = store.searchHits?[file.url]?.hit, hit.line > 0 { await store.open(file.url, line: hit.line) }
+            else { await store.open(file.url) }
+        }
+    }
+}
+
+/// Actions for a note, shared by every note list layout.
+struct NoteContextMenu: View {
+    @Bindable var store: LibraryStore
+    let file: VaultFile
+    var body: some View {
+        Button("Open") { Task { await store.open(file.url) } }
+        Button(store.favorites.contains(file.url.path) ? "Remove Favorite" : "Add to Favorites") {
+            store.toggleFavorite(file.url)
+        }
+        Menu("Label") {
+            Button("None") { store.setLabel(nil, for: file.url) }
+            Divider()
+            ForEach(LabelColor.allCases) { label in
+                Button {
+                    store.setLabel(label, for: file.url)
+                } label: {
+                    Label(label.title, systemImage: store.labels[file.url.path] == label ? "checkmark.circle.fill" : "circle.fill")
+                }.tint(label.color)
+            }
+        }
+        Divider()
+        Button("Rename…") { store.rename(file.url) }
+        Button("Duplicate") { store.duplicate(file.url) }
+        Button("Move to Folder…") { store.move(file.url) }
+        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+        Divider()
+        Button("Move to Trash", role: .destructive) { store.trash(file.url) }
+    }
 }
 
 private struct NoteRow: View {
     let file: VaultFile
     let selected: Bool
     let favorite: Bool
+    var label: LabelColor? = nil
     let tags: [String]
     let card: Bool
     var hit: SearchHit? = nil
@@ -143,6 +196,9 @@ private struct NoteRow: View {
                         Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(selected ? VaultStyle.accent : .secondary)
                         Text(file.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
+                        if let label {
+                            Circle().fill(label.color).frame(width: 7, height: 7).accessibilityLabel(Text(label.title))
+                        }
                         if favorite { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.orange) }
                     }
                     if let hit, !hit.snippet.isEmpty {
