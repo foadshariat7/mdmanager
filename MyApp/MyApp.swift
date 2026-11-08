@@ -52,11 +52,6 @@ struct MarkVaultApp: App {
                 Button("Quick Open") { store.quickOpen = true }.keyboardShortcut("p")
                 Button("Command Palette") { store.showPalette = true }.keyboardShortcut("p", modifiers: [.command, .shift])
                 Divider()
-                Button("Bold") { format("**", "**") }.keyboardShortcut("b")
-                Button("Italic") { format("*", "*") }.keyboardShortcut("i")
-                Button("Insert Link") { format("[", "](https://)") }.keyboardShortcut("k")
-                Button("Inline Code") { format("`", "`") }.keyboardShortcut("c", modifiers: [.command, .shift, .option])
-                Divider()
                 Button("Cycle Writing Direction") {
                     guard let session = store.session else { return }
                     session.setDirection(session.direction.next)
@@ -65,10 +60,43 @@ struct MarkVaultApp: App {
                     if let session = store.session { store.toggleFavorite(session.id) }
                 }.keyboardShortcut("l", modifiers: [.command, .shift])
                 Menu("Copy As") {
-                    Button("Markdown") { store.copy(.markdown) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                    Button("Markdown") { store.copy(.markdown) }.keyboardShortcut("c", modifiers: [.command, .shift, .option])
                     Button("Plain Text") { store.copy(.plainText) }
                     Button("Rich Text") { store.copy(.richText) }.keyboardShortcut("c", modifiers: [.command, .shift, .control])
                     Button("HTML Source") { store.copy(.htmlSource) }
+                }
+            }
+            CommandMenu("Format") {
+                Button("Bold") { run(.bold) }.keyboardShortcut("b")
+                Button("Italic") { run(.italic) }.keyboardShortcut("i")
+                Button("Strikethrough") { run(.strikethrough) }.keyboardShortcut("x", modifiers: [.command, .shift])
+                Button("Inline Code") { run(.inlineCode) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Highlight") { run(.highlight) }.keyboardShortcut("h", modifiers: [.command, .shift])
+                Button("Insert Link") { run(.link) }.keyboardShortcut("k")
+                Button("Link to Note…") { run(.linkToNote) }.keyboardShortcut("k", modifiers: [.command, .shift])
+                Divider()
+                Button("Heading 1") { run(.prefix(.heading1)) }.keyboardShortcut("1", modifiers: [.command, .control])
+                Button("Heading 2") { run(.prefix(.heading2)) }.keyboardShortcut("2", modifiers: [.command, .control])
+                Button("Heading 3") { run(.prefix(.heading3)) }.keyboardShortcut("3", modifiers: [.command, .control])
+                Button("Bulleted List") { run(.prefix(.bullet)) }.keyboardShortcut("8", modifiers: [.command, .shift])
+                Button("Numbered List") { run(.prefix(.numbered)) }.keyboardShortcut("7", modifiers: [.command, .shift])
+                Button("Task") { run(.prefix(.task)) }.keyboardShortcut("9", modifiers: [.command, .shift])
+                Button("Quote") { run(.prefix(.quote)) }.keyboardShortcut("'", modifiers: [.command])
+                Button("Indent List Item") { run(.indent) }.keyboardShortcut("]")
+                Button("Outdent List Item") { run(.outdent) }.keyboardShortcut("[")
+                Divider()
+                Menu("Insert") {
+                    ForEach([SlashCommand.codeBlock, .table, .callout, .math, .diagram, .image, .divider, .footnote, .date, .time], id: \.self) { item in
+                        Button(item.title) { run(item.editorCommand) }
+                    }
+                }
+                Menu("Table") {
+                    Button("Format Table") { run(.table(.format)) }.keyboardShortcut("t", modifiers: [.command, .option, .shift])
+                    Button("Add Row Below") { run(.table(.addRowBelow)) }
+                    Button("Add Column After") { run(.table(.addColumnAfter)) }
+                    Divider()
+                    Button("Delete Row") { run(.table(.deleteRow)) }
+                    Button("Delete Column") { run(.table(.deleteColumn)) }
                 }
             }
             CommandGroup(after: .sidebar) {
@@ -143,8 +171,11 @@ struct MarkVaultApp: App {
         }
     }
 
-    private func format(_ prefix: String, _ suffix: String) {
-        (NSApp.keyWindow?.firstResponder as? VaultTextView)?.wrap(prefix, suffix)
+    /// Sends a formatting command to the focused editor (or the open note's editor).
+    private func run(_ command: EditorCommand) {
+        let editor = (NSApp.keyWindow?.firstResponder as? VaultTextView) ?? store.session?.nativeEditor
+        editor?.window?.makeFirstResponder(editor)
+        editor?.perform(command)
     }
 }
 

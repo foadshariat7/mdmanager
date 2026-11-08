@@ -400,3 +400,83 @@ private func vaultFile(_ root: URL, _ relative: String) -> VaultFile {
     let result = MarkdownRenderer.render("---\ndir: rtl\n---\n# Title\n\n## Part")
     #expect(result.headings.map(\.line) == [4, 6])
 }
+
+// MARK: Editing commands
+
+private func apply(_ edit: TextEdit, to text: String) -> String {
+    (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+}
+
+@Test func togglesWrappingBothWays() {
+    let wrapped = EditorCommands.toggleWrap("make bold now", selection: NSRange(location: 5, length: 4), prefix: "**", suffix: "**")
+    #expect(apply(wrapped, to: "make bold now") == "make **bold** now")
+    #expect(wrapped.selection == NSRange(location: 7, length: 4))
+    let unwrapped = EditorCommands.toggleWrap("make **bold** now", selection: wrapped.selection, prefix: "**", suffix: "**")
+    #expect(apply(unwrapped, to: "make **bold** now") == "make bold now")
+}
+
+@Test func smartPairsRespectWordsAndStepOver() {
+    let open = EditorCommands.smartType("call ", selection: NSRange(location: 5, length: 0), character: "(")
+    #expect(open.map { apply($0, to: "call ") } == "call ()")
+    #expect(open?.selection == NSRange(location: 6, length: 0))
+    #expect(EditorCommands.smartType("call()", selection: NSRange(location: 5, length: 0), character: ")")?.selection == NSRange(location: 6, length: 0))
+    #expect(EditorCommands.smartType("don", selection: NSRange(location: 3, length: 0), character: "'") == nil)   // apostrophe
+    #expect(EditorCommands.smartType("word", selection: NSRange(location: 0, length: 0), character: "(") == nil)  // before a word
+    #expect(EditorCommands.smartType("a b", selection: NSRange(location: 0, length: 0), character: "*") == nil)
+    let wrapStar = EditorCommands.smartType("a b", selection: NSRange(location: 2, length: 1), character: "*")
+    #expect(wrapStar.map { apply($0, to: "a b") } == "a *b*")
+    let delete = EditorCommands.smartDelete("x()", selection: NSRange(location: 2, length: 0))
+    #expect(delete.map { apply($0, to: "x()") } == "x")
+}
+
+@Test func tabNestsListItemsOnly() {
+    let text = "- one\n- two\nplain"
+    let indent = EditorCommands.shiftListItems(text, selection: NSRange(location: 8, length: 0), outdent: false)
+    #expect(indent.map { apply($0, to: text) } == "- one\n    - two\nplain")
+    #expect(indent?.selection == NSRange(location: 12, length: 0))
+    let outdent = EditorCommands.shiftListItems("- one\n    - two\n", selection: NSRange(location: 12, length: 0), outdent: true)
+    #expect(outdent.map { apply($0, to: "- one\n    - two\n") } == "- one\n- two\n")
+    #expect(EditorCommands.shiftListItems(text, selection: NSRange(location: 14, length: 0), outdent: false) == nil)
+    let both = EditorCommands.shiftListItems("1. a\n2. b\n- [ ] c", selection: NSRange(location: 0, length: 16), outdent: false)
+    #expect(both.map { apply($0, to: "1. a\n2. b\n- [ ] c") } == "    1. a\n    2. b\n    - [ ] c")
+}
+
+@Test func togglesLinePrefixes() {
+    let text = "Title\n"
+    let heading = EditorCommands.toggleLinePrefix(text, selection: NSRange(location: 2, length: 0), prefix: .heading2)
+    #expect(apply(heading, to: text) == "## Title\n")
+    let swapped = EditorCommands.toggleLinePrefix("## Title\n", selection: NSRange(location: 4, length: 0), prefix: .heading1)
+    #expect(apply(swapped, to: "## Title\n") == "# Title\n")
+    let removed = EditorCommands.toggleLinePrefix("> quote", selection: NSRange(location: 3, length: 0), prefix: .quote)
+    #expect(apply(removed, to: "> quote") == "quote")
+}
+
+@Test func snippetsPlaceTheCaret() {
+    let edit = EditorCommands.insertSnippet("text", selection: NSRange(location: 4, length: 0), snippet: "```\n{|}\n```\n")
+    #expect(apply(edit, to: "text") == "text\n```\n\n```\n")
+    #expect(edit.selection == NSRange(location: 9, length: 0))
+}
+
+@Test func formatsAndEditsTables() {
+    let table = "| Name | سن |\n|:-|-:|\n| Ali | 30 |\n| Sara Long | 5 |"
+    let formatted = TableEditor.apply(.format, to: table, at: 3)
+    #expect(formatted.map { apply($0, to: table) } ==
+        "| Name      | سن  |\n| :-------- | --: |\n| Ali       | 30  |\n| Sara Long | 5   |")
+    let caretInAli = (table as NSString).range(of: "Ali").location
+    let added = TableEditor.apply(.addRowBelow, to: table, at: caretInAli)
+    #expect(added.map { apply($0, to: table) }?.components(separatedBy: "\n").count == 5)
+    let column = TableEditor.apply(.addColumnAfter, to: table, at: 3)
+    #expect(column.map { apply($0, to: table) }?.hasPrefix("| Name | ") == false)
+    #expect(TableEditor.parse(column.map { apply($0, to: table) } ?? "")?.header.count == 3)
+    let deleted = TableEditor.apply(.deleteRow, to: table, at: caretInAli)
+    #expect(deleted.map { apply($0, to: table) }?.contains("Ali") == false)
+    #expect(TableEditor.apply(.format, to: "no table here", at: 2) == nil)
+}
+
+@Test func snippetPlaceholdersAreSelected() {
+    let edit = EditorCommands.insertSnippet("", selection: NSRange(location: 0, length: 0), snippet: "| {|Column|} | B |")
+    #expect(edit.replacement == "| Column | B |")
+    #expect(edit.selection == NSRange(location: 2, length: 6))
+    let plain = EditorCommands.insertSnippet("ab", selection: NSRange(location: 1, length: 0), snippet: "X{|}Y")
+    #expect(plain.replacement == "XY" && plain.selection == NSRange(location: 2, length: 0))
+}

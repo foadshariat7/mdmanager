@@ -97,10 +97,13 @@ struct DocumentWorkspace: View {
             HStack(spacing: 0) {
                 HSplitView {
                     if (session.mode != .preview || store.focusMode) && !store.readerMode {
-                        MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
-                                       showLineNumbers: lineNumbers, softWrap: softWrap,
-                                       noteTitles: store.files.map(\.title), typewriter: store.focusMode)
-                            .frame(minWidth: 220)
+                        VStack(spacing: 0) {
+                            if !store.isDistractionFree { FormattingBar(session: session) }
+                            MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
+                                           showLineNumbers: lineNumbers, softWrap: softWrap,
+                                           noteTitles: store.files.map(\.title), typewriter: store.focusMode)
+                        }
+                        .frame(minWidth: 220)
                     }
                     if (session.mode != .editor && !store.focusMode) || store.readerMode {
                         MarkdownPreview(session: session) { store.followLink($0, from: session.id) }.frame(minWidth: 260)
@@ -206,5 +209,62 @@ private struct ConflictBanner: View {
                     Button("Done") { showComparison = false }.keyboardShortcut(.cancelAction)
                 }.padding(24).frame(width: 800, height: 520)
             }
+    }
+}
+
+/// Formatting buttons above the editor; each mirrors a Format menu command.
+private struct FormattingBar: View {
+    let session: DocumentSession
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Menu {
+                Button("Heading 1") { run(.prefix(.heading1)) }
+                Button("Heading 2") { run(.prefix(.heading2)) }
+                Button("Heading 3") { run(.prefix(.heading3)) }
+            } label: { Image(systemName: "textformat.size") }
+                .menuStyle(.borderlessButton).fixedSize().help("Heading").accessibilityLabel(Text("Heading"))
+            item("bold", "Bold (⌘B)", .bold)
+            item("italic", "Italic (⌘I)", .italic)
+            item("strikethrough", "Strikethrough (⇧⌘X)", .strikethrough)
+            item("chevron.left.forwardslash.chevron.right", "Inline Code (⇧⌘C)", .inlineCode)
+            item("link", "Insert Link (⌘K)", .link)
+            Divider().frame(height: 14).padding(.horizontal, 4)
+            item("list.bullet", "Bulleted List", .prefix(.bullet))
+            item("list.number", "Numbered List", .prefix(.numbered))
+            item("checkmark.square", "Task", .prefix(.task))
+            item("text.quote", "Quote", .prefix(.quote))
+            Divider().frame(height: 14).padding(.horizontal, 4)
+            item("tablecells", "Table", .snippet(.table))
+            item("curlybraces", "Code Block", .snippet(.codeBlock))
+            item("photo", "Image", .snippet(.image))
+            Menu {
+                ForEach([SlashCommand.callout, .math, .diagram, .divider, .footnote, .linkToNote, .date, .time], id: \.self) { command in
+                    Button { run(command.editorCommand) } label: { Label(command.title, systemImage: command.icon) }
+                }
+                Divider()
+                Button("Format Table") { run(.table(.format)) }
+                Button("Add Row Below") { run(.table(.addRowBelow)) }
+                Button("Add Column After") { run(.table(.addColumnAfter)) }
+            } label: { Image(systemName: "plus") }
+                .menuStyle(.borderlessButton).fixedSize().help("Insert").accessibilityLabel(Text("Insert"))
+            Spacer()
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14).padding(.vertical, 5)
+        .background(.bar.opacity(0.5))
+        .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+    }
+
+    private func item(_ symbol: String, _ title: LocalizedStringKey, _ command: EditorCommand) -> some View {
+        Button { run(command) } label: { Image(systemName: symbol).frame(width: 24, height: 20).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help(title).accessibilityLabel(Text(title))
+    }
+
+    private func run(_ command: EditorCommand) {
+        guard let editor = session.nativeEditor else { return }
+        editor.window?.makeFirstResponder(editor)
+        editor.perform(command)
     }
 }

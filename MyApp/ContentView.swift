@@ -96,9 +96,9 @@ struct ShortcutGuide: View {
     private let shortcuts: [(LocalizedStringKey, String)] = [
         ("New note", "⌘N"), ("New folder", "⌘⇧N"), ("Open vault", "⌘O"), ("Save", "⌘S"),
         ("Quick Open", "⌘P"), ("Command palette", "⌘⇧P"),
-        ("Bold", "⌘B"), ("Italic", "⌘I"), ("Insert link", "⌘K"),
+        ("Bold", "⌘B"), ("Italic", "⌘I"), ("Inline code", "⌘⇧C"), ("Insert link", "⌘K"), ("Link to note", "⌘⇧K"), ("Insert block", "/"), ("Nest list item", "⇥ / ⇧⇥"),
         ("Find in editor", "⌘F"), ("Cycle direction", "⌘⇧D"),
-        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌘⇧C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
+        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌥⇧⌘C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

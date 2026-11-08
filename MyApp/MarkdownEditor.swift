@@ -260,41 +260,145 @@ struct MarkdownEditor: NSViewRepresentable {
 
 @MainActor
 final class VaultTextView: NSTextView {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let command = event.modifierFlags.contains(.command)
-        if command {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "b": wrap("**", "**"); return true
-            case "i": wrap("*", "*"); return true
-            case "k": wrap("[", "](https://)"); return true
-            default: break
-            }
-        }
-        return super.performKeyEquivalent(with: event)
+    /// Applies a computed edit as one undoable change.
+    func apply(_ edit: TextEdit) {
+        guard shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        applyingCommand = true
+        textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        didChangeText()
+        applyingCommand = false
+        setSelectedRange(edit.selection)
+        scrollRangeToVisible(edit.selection)
     }
+
+    private var applyingCommand = false
 
     func wrap(_ prefix: String, _ suffix: String) {
-        let range = selectedRange()
-        let selected = (string as NSString).substring(with: range)
-        insertText(prefix + selected + suffix, replacementRange: range)
-        setSelectedRange(NSRange(location: range.location + (prefix as NSString).length,
-                                 length: (selected as NSString).length))
+        apply(EditorCommands.toggleWrap(string, selection: selectedRange(), prefix: prefix, suffix: suffix))
     }
 
+    func perform(_ command: EditorCommand) {
+        let selection = selectedRange()
+        switch command {
+        case .bold: wrap("**", "**")
+        case .italic: wrap("*", "*")
+        case .strikethrough: wrap("~~", "~~")
+        case .inlineCode: wrap("`", "`")
+        case .highlight: wrap("==", "==")
+        case .link:
+            let selected = (string as NSString).substring(with: selection)
+            if let url = URL(string: selected), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                apply(EditorCommands.insertSnippet(string, selection: selection, snippet: "[{|}](\(selected))"))
+            } else { wrap("[", "](https://)") }
+        case .linkToNote:
+            apply(EditorCommands.insertSnippet(string, selection: selection, snippet: "[[{|}]]"))
+            DispatchQueue.main.async { [weak self] in self?.complete(nil) }
+        case .prefix(let prefix): apply(EditorCommands.toggleLinePrefix(string, selection: selection, prefix: prefix))
+        case .snippet(let snippet): apply(EditorCommands.insertSnippet(string, selection: selection, snippet: snippet.text))
+        case .table(let change):
+            if let edit = TableEditor.apply(change, to: string, at: selection.location) { apply(edit) } else { NSSound.beep() }
+        case .indent:
+            if let edit = EditorCommands.shiftListItems(string, selection: selection, outdent: false) { apply(edit) }
+        case .outdent:
+            if let edit = EditorCommands.shiftListItems(string, selection: selection, outdent: true) { apply(edit) }
+        }
+    }
+
+    // MARK: Typing helpers
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        // Smart pairs only for plain typing (not input-method composition, pastes, or our own edits).
+        if !applyingCommand, !hasMarkedText(), let typed = string as? String, (typed as NSString).length == 1,
+           replacementRange.location == NSNotFound,
+           let edit = EditorCommands.smartType(self.string, selection: selectedRange(), character: typed) {
+            apply(edit)
+            return
+        }
+        super.insertText(string, replacementRange: replacementRange)
+        if !applyingCommand, (string as? String) == "/" { showSlashMenuIfAtLineStart() }
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        if let edit = EditorCommands.smartDelete(string, selection: selectedRange()) { apply(edit); return }
+        super.deleteBackward(sender)
+    }
+
+    override func insertTab(_ sender: Any?) {
+        if let edit = EditorCommands.shiftListItems(string, selection: selectedRange(), outdent: false) { apply(edit); return }
+        super.insertTab(sender)
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if let edit = EditorCommands.shiftListItems(string, selection: selectedRange(), outdent: true) { apply(edit); return }
+        super.insertBacktab(sender)
+    }
+
+    private static let continuation = try? NSRegularExpression(pattern: "^(\\s*)(?:([-*+])( \\[[ xX]\\])?|(\\d{1,9})([.)])|(>))(\\s+)(.*)$")
+
+    /// Continues lists, tasks, numbered items, and quotes; Return on an empty item ends the list.
     override func insertNewline(_ sender: Any?) {
         let range = selectedRange()
         let ns = string as NSString
         let lineRange = ns.lineRange(for: NSRange(location: range.location, length: 0))
         let line = ns.substring(with: NSRange(location: lineRange.location, length: range.location - lineRange.location))
-        let indent = String(line.prefix { $0 == " " || $0 == "\t" })
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        var continuation = indent
-        if trimmed.hasPrefix("- [ ] ") || trimmed.hasPrefix("- [x] ") { continuation += "- [ ] " }
-        else if trimmed.hasPrefix("- ") { continuation += "- " }
-        else if trimmed.hasPrefix("* ") { continuation += "* " }
-        if ["-", "*", "- [ ]", "- [x]"].contains(trimmed) {
-            insertText("\n", replacementRange: NSRange(location: lineRange.location, length: range.location - lineRange.location))
-        } else { insertText("\n" + continuation, replacementRange: range) }
+        guard let match = Self.continuation?.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else {
+            let indent = String(line.prefix { $0 == " " || $0 == "\t" })
+            insertText("\n" + indent, replacementRange: range)
+            return
+        }
+        let part = { (index: Int) -> String in
+            let r = match.range(at: index)
+            return r.location == NSNotFound ? "" : (line as NSString).substring(with: r)
+        }
+        if part(8).trimmingCharacters(in: .whitespaces).isEmpty {
+            // Empty item: remove the marker instead of continuing.
+            insertText("", replacementRange: NSRange(location: lineRange.location, length: range.location - lineRange.location))
+            return
+        }
+        let marker: String
+        if !part(2).isEmpty { marker = part(2) + (part(3).isEmpty ? "" : " [ ]") }
+        else if let number = Int(part(4)) { marker = "\(number + 1)" + part(5) }
+        else { marker = ">" }
+        insertText("\n" + part(1) + marker + " ", replacementRange: range)
+    }
+
+    // MARK: Slash commands
+
+    private func showSlashMenuIfAtLineStart() {
+        let caret = selectedRange().location
+        let ns = string as NSString
+        let lineStart = ns.lineRange(for: NSRange(location: caret, length: 0)).location
+        guard ns.substring(with: NSRange(location: lineStart, length: caret - lineStart)).trimmingCharacters(in: .whitespaces) == "/"
+        else { return }
+        let menu = NSMenu(title: String(localized: "Insert"))
+        for command in SlashCommand.allCases {
+            let item = NSMenuItem(title: command.title, action: #selector(runSlashCommand(_:)), keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: command.icon, accessibilityDescription: nil)
+            item.representedObject = command.rawValue
+            item.target = self
+            menu.addItem(item)
+        }
+        let caretRect = firstRect(forCharacterRange: NSRange(location: caret, length: 0), actualRange: nil)
+        guard let window else { return }
+        let point = convert(window.convertPoint(fromScreen: NSPoint(x: caretRect.minX, y: caretRect.minY)), from: nil)
+        menu.popUp(positioning: nil, at: point, in: self)
+    }
+
+    @objc private func runSlashCommand(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let command = SlashCommand(rawValue: raw) else { return }
+        // Replace the "/" just typed.
+        let caret = selectedRange().location
+        guard caret > 0, (string as NSString).substring(with: NSRange(location: caret - 1, length: 1)) == "/" else { return }
+        setSelectedRange(NSRange(location: caret - 1, length: 1))
+        perform(command.editorCommand)
+    }
+
+    override func paste(_ sender: Any?) {
+        if selectedRange().length > 0, let value = NSPasteboard.general.string(forType: .string),
+           let url = URL(string: value), ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+            let selection = (string as NSString).substring(with: selectedRange())
+            insertText("[\(selection)](\(value))", replacementRange: selectedRange())
+        } else { super.paste(sender) }
     }
 
     // MARK: [[ link completion
@@ -361,13 +465,7 @@ final class VaultTextView: NSTextView {
         else { insertText("]]", replacementRange: selectedRange()) }
     }
 
-    override func paste(_ sender: Any?) {
-        if selectedRange().length > 0, let value = NSPasteboard.general.string(forType: .string),
-           let url = URL(string: value), ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
-            let selection = (string as NSString).substring(with: selectedRange())
-            insertText("[\(selection)](\(value))", replacementRange: selectedRange())
-        } else { super.paste(sender) }
-    }
+
 }
 
 @MainActor
@@ -398,6 +496,104 @@ final class LineNumberRuler: NSRulerView {
                                             .foregroundColor: NSColor.tertiaryLabelColor])
                 number += 1
             }
+        }
+    }
+}
+
+/// Editor actions shared by menus, the formatting toolbar, and slash commands.
+enum EditorCommand {
+    case bold, italic, strikethrough, inlineCode, highlight, link, linkToNote
+    case prefix(EditorCommands.LinePrefix)
+    case snippet(Snippet)
+    case table(TableEditor.Change)
+    case indent, outdent
+
+    enum Snippet {
+        case codeBlock, table, callout, math, diagram, image, divider, date, time, footnote
+        var text: String {
+            switch self {
+            case .codeBlock: "```{|}\n\n```\n"
+            case .table: "| {|Column|} | Column |\n| --- | --- |\n|  |  |\n"
+            case .callout: "> [!NOTE] {|Title|}\n> \n"
+            case .math: "$$\n{|}\n$$\n"
+            case .diagram: "```mermaid\ngraph TD\n  A[{|Start|}] --> B[Next]\n```\n"
+            case .image: "![{|Description|}](image.png)"
+            case .divider: "\n---\n{|}"
+            case .date: DailyNote.name(for: .now) + "{|}"
+            case .time: Date.now.formatted(date: .omitted, time: .shortened) + "{|}"
+            case .footnote: "[^1]{|}\n\n[^1]: "
+            }
+        }
+    }
+}
+
+/// Items in the "/" menu, typed at the start of a line.
+enum SlashCommand: String, CaseIterable {
+    case heading1, heading2, heading3, bullet, numbered, task, quote, codeBlock, table, callout, math, diagram,
+         image, divider, linkToNote, footnote, date, time
+    var title: String {
+        switch self {
+        case .heading1: String(localized: "Heading 1")
+        case .heading2: String(localized: "Heading 2")
+        case .heading3: String(localized: "Heading 3")
+        case .bullet: String(localized: "Bulleted List")
+        case .numbered: String(localized: "Numbered List")
+        case .task: String(localized: "Task")
+        case .quote: String(localized: "Quote")
+        case .codeBlock: String(localized: "Code Block")
+        case .table: String(localized: "Table")
+        case .callout: String(localized: "Callout")
+        case .math: String(localized: "Math Block")
+        case .diagram: String(localized: "Diagram")
+        case .image: String(localized: "Image")
+        case .divider: String(localized: "Divider")
+        case .linkToNote: String(localized: "Link to Note")
+        case .footnote: String(localized: "Footnote")
+        case .date: String(localized: "Today’s Date")
+        case .time: String(localized: "Current Time")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .heading1: "textformat.size.larger"
+        case .heading2, .heading3: "textformat.size"
+        case .bullet: "list.bullet"
+        case .numbered: "list.number"
+        case .task: "checkmark.square"
+        case .quote: "text.quote"
+        case .codeBlock: "chevron.left.forwardslash.chevron.right"
+        case .table: "tablecells"
+        case .callout: "exclamationmark.bubble"
+        case .math: "function"
+        case .diagram: "point.3.connected.trianglepath.dotted"
+        case .image: "photo"
+        case .divider: "minus"
+        case .linkToNote: "link"
+        case .footnote: "textformat.superscript"
+        case .date: "calendar"
+        case .time: "clock"
+        }
+    }
+    var editorCommand: EditorCommand {
+        switch self {
+        case .heading1: .prefix(.heading1)
+        case .heading2: .prefix(.heading2)
+        case .heading3: .prefix(.heading3)
+        case .bullet: .prefix(.bullet)
+        case .numbered: .prefix(.numbered)
+        case .task: .prefix(.task)
+        case .quote: .prefix(.quote)
+        case .codeBlock: .snippet(.codeBlock)
+        case .table: .snippet(.table)
+        case .callout: .snippet(.callout)
+        case .math: .snippet(.math)
+        case .diagram: .snippet(.diagram)
+        case .image: .snippet(.image)
+        case .divider: .snippet(.divider)
+        case .linkToNote: .linkToNote
+        case .footnote: .snippet(.footnote)
+        case .date: .snippet(.date)
+        case .time: .snippet(.time)
         }
     }
 }
