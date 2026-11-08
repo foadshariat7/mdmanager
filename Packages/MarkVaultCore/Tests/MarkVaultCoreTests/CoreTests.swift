@@ -793,3 +793,13 @@ extension Result {
     #expect(rows[1].left?.text == "b" && rows[1].right?.text == "B")
     #expect(rows[3].left == nil && rows[3].right?.text == "d")
 }
+
+@Test func filtersByCodeLanguage() {
+    let docs = [
+        SearchDocument(url: URL(fileURLWithPath: "/v/a.md"), title: "A", relativePath: "a.md", text: "```swift\nlet a = 1\n```"),
+        SearchDocument(url: URL(fileURLWithPath: "/v/b.md"), title: "B", relativePath: "b.md", text: "```swiftui\nx\n```\nswift"),
+        SearchDocument(url: URL(fileURLWithPath: "/v/c.md"), title: "C", relativePath: "c.md", text: "~~~ Python\nprint(1)\n~~~"),
+    ]
+    #expect(SearchEngine.search(SearchQuery.parse("lang:swift"), in: docs).map(\.url.lastPathComponent) == ["a.md"])
+    #expect(SearchEngine.search(SearchQuery.parse("code:python"), in: docs).map(\.url.lastPathComponent) == ["c.md"])
+}

@@ -13,11 +13,13 @@ public struct SearchQuery: Equatable, Sendable {
     public var paths: [String] = []
     public var titles: [String] = []
     public var has: [String] = []
+    /// Code-block languages (`lang:swift`): the note must contain a fenced block in each.
+    public var languages: [String] = []
     public var modifiedAfter: Date?
     public var modifiedBefore: Date?
 
     public var isEmpty: Bool {
-        terms.isEmpty && phrases.isEmpty && excluded.isEmpty && tags.isEmpty && paths.isEmpty && titles.isEmpty
+        terms.isEmpty && phrases.isEmpty && excluded.isEmpty && tags.isEmpty && paths.isEmpty && titles.isEmpty && languages.isEmpty
             && has.isEmpty && modifiedAfter == nil && modifiedBefore == nil
     }
 
@@ -40,6 +42,7 @@ public struct SearchQuery: Equatable, Sendable {
             case "path", "in", "folder": query.paths.append(value)
             case "title", "name": query.titles.append(value)
             case "has", "is": query.has.append(value.lowercased())
+            case "lang", "language", "code": query.languages.append(value.lowercased())
             case "modified", "mod", "updated":
                 if let range = dateRange(value, now: now, calendar: calendar) {
                     query.modifiedAfter = range.after ?? query.modifiedAfter
@@ -112,6 +115,10 @@ extension SearchQuery {
             guard documentTags.contains(where: { $0 == wanted || $0.hasPrefix(wanted + "/") }) else { return false }
         }
         for flag in has where !document.has(flag) { return false }
+        for language in languages {
+            let pattern = "(?mi)^[ \\t]*(?:```|~~~)[ \\t]*" + NSRegularExpression.escapedPattern(for: language) + "\\b"
+            if document.text.range(of: pattern, options: .regularExpression) == nil { return false }
+        }
         if !excluded.isEmpty {
             let body = SearchNormalizer.normalize(document.text)
             for word in excluded where body.contains(SearchNormalizer.normalize(word)) || title.contains(SearchNormalizer.normalize(word)) {
@@ -132,6 +139,7 @@ extension SearchDocument {
         case "code": return text.contains("```") || text.contains("~~~")
         case "math": return text.contains("$")
         case "table", "tables": return text.range(of: "(?m)^\\s*\\|?\\s*:?-{3,}", options: .regularExpression) != nil
+        // App-level flags (orphan, favorite) are checked by the library, which knows links and favorites.
         default: return true
         }
     }

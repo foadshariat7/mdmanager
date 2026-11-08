@@ -344,3 +344,18 @@ struct OutlineItem: Identifiable {
         return build(files, depth: 0, prefix: "")
     }
 }
+
+/// A saved search shown in the sidebar; its notes update as the vault changes.
+struct SmartCollection: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var query: String
+    var icon: String
+
+    static let defaults: [SmartCollection] = [
+        SmartCollection(name: String(localized: "Modified this week"), query: "modified:7d", icon: "calendar"),
+        SmartCollection(name: String(localized: "Unchecked tasks"), query: "has:task", icon: "checklist"),
+        SmartCollection(name: String(localized: "Swift code"), query: "lang:swift", icon: "swift"),
+        SmartCollection(name: String(localized: "Orphan notes"), query: "is:orphan", icon: "circle.dashed"),
+    ]
+}

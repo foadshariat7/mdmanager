@@ -645,6 +645,71 @@ final class LibraryStore {
         return (notes, total)
     }
 
+    // MARK: Smart collections
+
+    var collections: [SmartCollection] = {
+        guard let data = UserDefaults.standard.data(forKey: "smartCollections"),
+              let saved = try? JSONDecoder().decode([SmartCollection].self, from: data) else { return SmartCollection.defaults }
+        return saved
+    }() {
+        didSet {
+            if let data = try? JSONEncoder().encode(collections) { UserDefaults.standard.set(data, forKey: "smartCollections") }
+        }
+    }
+    /// The collection whose search is showing, while the search field still holds its query.
+    var activeCollection: SmartCollection? {
+        collections.first { $0.query == query.trimmingCharacters(in: .whitespaces) && $0.id == selectedCollectionID }
+    }
+    var selectedCollectionID: UUID?
+
+    func show(_ collection: SmartCollection) {
+        section = .all
+        folderFilter = nil
+        tagFilter = nil
+        labelFilter = nil
+        selectedCollectionID = collection.id
+        query = collection.query
+        search()
+    }
+
+    func saveSearchAsCollection() {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, let name = askForName(title: String(localized: "Save search as collection"),
+                                                    message: text, initial: text, confirm: String(localized: "Save")) else { return }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let collection = SmartCollection(name: clean, query: text, icon: "sparkle.magnifyingglass")
+        collections.append(collection)
+        selectedCollectionID = collection.id
+    }
+
+    func renameCollection(_ collection: SmartCollection) {
+        guard let index = collections.firstIndex(of: collection),
+              let name = askForName(title: String(localized: "Rename collection"), initial: collection.name,
+                                    confirm: String(localized: "Rename")),
+              !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        collections[index].name = name.trimmingCharacters(in: .whitespaces)
+    }
+
+    func deleteCollection(_ collection: SmartCollection) {
+        collections.removeAll { $0.id == collection.id }
+        if selectedCollectionID == collection.id { selectedCollectionID = nil }
+    }
+
+    /// Notes with no resolved links in or out.
+    private func orphanURLs() -> Set<URL> {
+        var connected = Set<URL>()
+        for (source, links) in outgoingLinks {
+            for link in links {
+                if let target = resolve(link.target, from: source), target != source {
+                    connected.insert(source)
+                    connected.insert(target)
+                }
+            }
+        }
+        return Set(files.map(\.url)).subtracting(connected)
+    }
+
     // MARK: Graph and mentions
 
     var showGraph = false
@@ -828,6 +893,15 @@ final class LibraryStore {
             if let index, let paths = try? await index.candidates(for: parsed) {
                 let set = Set(paths)
                 candidates = documents.filter { set.contains($0.url.path) || open.contains($0.url) }
+            }
+            // Flags only the library knows: is:orphan and is:favorite.
+            if parsed.has.contains("orphan") {
+                let orphans = orphanURLs()
+                candidates = candidates.filter { orphans.contains($0.url) }
+            }
+            if parsed.has.contains("favorite") || parsed.has.contains("favourite") || parsed.has.contains("starred") {
+                let starred = favorites
+                candidates = candidates.filter { starred.contains($0.url.path) }
             }
             let pool = candidates
             let hits = await Task.detached(priority: .userInitiated) { SearchEngine.search(parsed, in: pool) }.value

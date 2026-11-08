@@ -10,7 +10,7 @@ struct NoteBrowser: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(store.tagFilter.map { "#\($0)" } ?? store.folderFilter?.components(separatedBy: "/").last ?? store.section.title)
+                    Text(store.activeCollection?.name ?? store.tagFilter.map { "#\($0)" } ?? store.folderFilter?.components(separatedBy: "/").last ?? store.section.title)
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                     Text(store.searchHits == nil ? "\(store.visibleFiles.count) notes · a little room to think"
                                                  : "\(store.visibleFiles.count) results for “\(store.query)”")
@@ -27,6 +27,11 @@ struct NoteBrowser: View {
                     .textFieldStyle(.plain).font(.system(size: 12))
                     .help("Filters: tag:work  path:projects  modified:7d  has:task  title:plan  \"exact phrase\"  -exclude")
                 if store.isSearching { ProgressView().controlSize(.mini) }
+                if !store.query.isEmpty && store.activeCollection == nil {
+                    Button { store.saveSearchAsCollection() } label: { Image(systemName: "plus.rectangle.on.folder") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("Save this search as a collection").accessibilityLabel(Text("Save search as collection"))
+                }
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.accessibilityLabel(Text("Clear search"))
                         .buttonStyle(.plain)

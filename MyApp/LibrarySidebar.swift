@@ -115,6 +115,30 @@ struct LibrarySidebar: View {
                             }.buttonStyle(.plain).help("Open another folder as a vault")
                         }
                     }
+                    VStack(alignment: .leading, spacing: 7) {
+                        SidebarCaption(title: "COLLECTIONS")
+                        ForEach(store.collections) { collection in
+                            Button { store.show(collection) } label: {
+                                HStack(spacing: 9) {
+                                    Image(systemName: collection.icon).frame(width: 15).foregroundStyle(VaultStyle.accent)
+                                    Text(collection.name).lineLimit(1)
+                                    Spacer()
+                                }
+                                .font(.system(size: 12))
+                                .padding(.horizontal, 11).padding(.vertical, 5)
+                                .background(store.activeCollection == collection ? VaultStyle.softAccent : .clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(collection.query)
+                            .accessibilityAddTraits(store.activeCollection == collection ? .isSelected : [])
+                            .contextMenu {
+                                Button("Rename…") { store.renameCollection(collection) }
+                                Button("Delete", role: .destructive) { store.deleteCollection(collection) }
+                            }
+                        }
+                    }
                     let usedLabels = LabelColor.allCases.filter { label in store.files.contains { store.labels[$0.url.path] == label } }
                     if !usedLabels.isEmpty {
                         VStack(alignment: .leading, spacing: 7) {
