@@ -842,3 +842,24 @@ extension Result {
     #expect(FrontMatter.setting("flag", to: "yes", in: "---\n---\n").contains("flag: \"yes\""))
     #expect(FrontMatter.removing("missing", in: source) == source)
 }
+
+@Test func linkDoctorFindsAndFixesProblems() {
+    let root = URL(fileURLWithPath: "/vault")
+    let files = [vaultFile(root, "Home.md"), vaultFile(root, "notes/Garden Plan.md")]
+    let home = root.appendingPathComponent("Home.md")
+    let text = "See [[Garden Plann]] and [[Nothing Like It At All]].\n![a](assets/ok.png) ![b](missing.png) ![c](old/photo.jpg)\n```\n![x](in-code.png)\n```\n[doc](files/report.pdf)"
+    let report = LinkDoctor.scan(files: files, texts: [home: text],
+                                 assets: ["assets/ok.png", "pics/photo.jpg", "files/report.pdf", "assets/unused.png"], root: root)
+    #expect(report.brokenLinks.map(\.target) == ["Garden Plann", "Nothing Like It At All"])
+    #expect(report.brokenLinks[0].suggestion == "Garden Plan")
+    #expect(report.brokenLinks[1].suggestion == nil)
+    #expect(report.missingImages.map(\.path) == ["missing.png", "old/photo.jpg"])
+    #expect(report.missingImages[1].replacement == "pics/photo.jpg")
+    #expect(report.unusedAssets == ["assets/unused.png", "pics/photo.jpg"])
+    let relinked = LinkDoctor.relinking(report.brokenLinks[0], to: "Garden Plan", in: text)
+    #expect(relinked.hasPrefix("See [[Garden Plan]] and"))
+    let fixed = LinkDoctor.fixingImage(report.missingImages[1], replacement: "pics/photo.jpg", in: text)
+    #expect(fixed.contains("![c](pics/photo.jpg)"))
+    let removed = LinkDoctor.fixingImage(report.missingImages[0], replacement: nil, in: text)
+    #expect(!removed.contains("missing.png") && removed.contains("![a](assets/ok.png)"))
+}

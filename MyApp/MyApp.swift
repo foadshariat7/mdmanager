@@ -137,6 +137,7 @@ struct MarkVaultApp: App {
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
                 Button("Live") { store.session?.mode = .live }.keyboardShortcut("4", modifiers: [.command, .option])
                 Divider()
+                Button("Link & Asset Doctor…") { store.showDoctor = true }.disabled(store.activeVault == nil)
                 Button("Properties Table") { store.showProperties = true }.keyboardShortcut("i", modifiers: [.command, .option])
                     .disabled(store.activeVault == nil)
                 Button("Graph") { store.showGraph = true }.keyboardShortcut("g", modifiers: [.command, .option])

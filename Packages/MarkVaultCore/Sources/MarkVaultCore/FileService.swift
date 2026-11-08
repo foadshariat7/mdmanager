@@ -114,6 +114,23 @@ public actor FileService {
         return destination
     }
 
+    /// Vault-relative paths of image and PDF files (for the link doctor).
+    public func listAssets(_ root: URL) throws -> [String] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw VaultError.missingFile }
+        let extensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "tif", "tiff", "pdf"]
+        var result: [String] = []
+        for case let url as URL in enumerator {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            guard values.isRegularFile == true, extensions.contains(url.pathExtension.lowercased()) else { continue }
+            result.append(Self.relativePath(of: url, in: root))
+        }
+        return result.sorted()
+    }
+
     /// Relative paths of every visible, non-symlinked folder in the vault, including empty ones.
     public func folders(_ root: URL) throws -> [String] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]

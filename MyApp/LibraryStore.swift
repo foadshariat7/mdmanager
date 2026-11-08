@@ -811,6 +811,64 @@ final class LibraryStore {
         } catch { report(error, context: String(localized: "“\(file.title)” was not changed.")) }
     }
 
+    // MARK: Link & asset doctor
+
+    var showDoctor = false
+
+    func diagnose() async -> LinkDoctor.Report {
+        guard let root = activeVault?.url else { return LinkDoctor.Report() }
+        var texts = contents
+        for session in sessions { texts[session.id] = session.text }
+        let assets = (try? await fileService.listAssets(root)) ?? []
+        let notes = files
+        return await Task.detached(priority: .userInitiated) {
+            LinkDoctor.scan(files: notes, texts: texts, assets: assets, root: root)
+        }.value
+    }
+
+    /// Applies `transform` to a note's text, in the editor if open, otherwise on disk with a version saved first.
+    @discardableResult
+    func rewriteNote(_ url: URL, reason: String, _ transform: (String) -> String) async -> Bool {
+        if let session = sessions.first(where: { $0.id == url }) {
+            let updated = transform(session.text)
+            guard updated != session.text else { return false }
+            await session.snapshot(session.text, reason: reason)
+            session.edit(updated)
+            return true
+        }
+        guard let root = activeVault?.url else { return false }
+        do {
+            let snapshot = try await fileService.read(url, root: root)
+            let updated = transform(snapshot.text)
+            guard updated != snapshot.text else { return false }
+            try await history.snapshot(snapshot.text, for: url, reason: reason)
+            _ = try await fileService.save(updated, at: url, root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+            scheduleRefresh()
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    func trashAsset(_ relativePath: String) async {
+        guard let root = activeVault?.url else { return }
+        do {
+            _ = try await fileService.trash(root.appendingPathComponent(relativePath), root: root)
+            toast = String(localized: "Moved to Trash")
+        } catch { report(error) }
+    }
+
+    func createNote(named title: String, beside source: URL) async {
+        guard let root = activeVault?.url else { return }
+        let name = (WikiLinks.stripAnchor(title) as NSString).lastPathComponent
+        let clean = name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
+        do {
+            _ = try await fileService.create(clean, text: "# \(clean)\n\n", in: source.deletingLastPathComponent(), root: root)
+            await refresh()
+        } catch { report(error) }
+    }
+
     // MARK: Graph and mentions
 
     var showGraph = false
