@@ -141,6 +141,11 @@ struct MarkVaultApp: App {
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])
                 Button("Live") { store.session?.mode = .live }.keyboardShortcut("4", modifiers: [.command, .option])
                 Divider()
+                Menu("Smart Tools") {
+                    ForEach(SmartTools.Action.allCases) { action in
+                        Button(action.title) { store.runSmartTool(action) }
+                    }
+                }.disabled(!store.smartToolsEnabled || store.session == nil)
                 Button("Link & Asset Doctor…") { store.showDoctor = true }.disabled(store.activeVault == nil)
                 Button("Properties Table") { store.showProperties = true }.keyboardShortcut("i", modifiers: [.command, .option])
                     .disabled(store.activeVault == nil)
@@ -169,6 +174,13 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("On-device smart tools") {
+                    Toggle("Summaries, tag suggestions, and outlines", isOn: $store.smartToolsEnabled)
+                    Text(SmartTools.modelAvailable
+                         ? "Uses Apple’s on-device language model. Nothing leaves your Mac."
+                         : "Uses the on-device NaturalLanguage framework. Nothing leaves your Mac.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Focus and goals") {
                     Picker("In Focus mode, highlight", selection: $store.focusDimming) {
                         Text("Everything").tag(LibraryStore.FocusDimming.off)

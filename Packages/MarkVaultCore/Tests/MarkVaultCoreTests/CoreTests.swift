@@ -863,3 +863,25 @@ extension Result {
     let removed = LinkDoctor.fixingImage(report.missingImages[0], replacement: nil, in: text)
     #expect(!removed.contains("missing.png") && removed.contains("![a](assets/ok.png)"))
 }
+
+@Test func smartTextSummarizesSuggestsAndOutlines() {
+    let source = """
+    # Garden plan
+
+    The garden needs tomatoes, basil, and more tomatoes this spring. Weather was mild last week.
+    Tomatoes grow best with full sun and steady water. Basil pairs well with tomatoes in the garden.
+    My cat sleeps on the porch all afternoon. The garden fence also needs paint before summer.
+
+    ```
+    tomatoes tomatoes tomatoes
+    ```
+    """
+    let summary = SmartText.summary(of: source, sentences: 2)
+    #expect(summary.count == 2)
+    #expect(summary.allSatisfy { $0.lowercased().contains("tomato") || $0.lowercased().contains("garden") })
+    let tags = SmartText.suggestedTags(for: source, existing: ["gardening", "garden", "cooking"])
+    #expect(tags.first == "garden")
+    #expect(tags.contains { $0.hasPrefix("tomato") })
+    #expect(!tags.contains("cooking"))
+    #expect(SmartText.outline(of: "# A\n## B\ntext\n### C").contains("    - B"))
+}

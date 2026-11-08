@@ -89,6 +89,9 @@ struct ContentView: View {
         .sheet(isPresented: $store.showGraph) { GraphView(store: store) }
         .sheet(isPresented: $store.showProperties) { PropertiesView(store: store) }
         .sheet(isPresented: $store.showDoctor) { LinkDoctorView(store: store) }
+        .sheet(item: $store.smartResult) { result in
+            if let session = store.session { SmartResultView(result: result, session: session) }
+        }
         .sheet(isPresented: $store.showHistory) {
             if let session = store.session { HistoryView(session: session) }
         }

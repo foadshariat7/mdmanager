@@ -897,6 +897,21 @@ final class LibraryStore {
         }
     }
 
+    // MARK: On-device smart tools
+
+    /// Off by default; turned on in Settings.
+    var smartToolsEnabled = UserDefaults.standard.bool(forKey: "smartToolsEnabled") {
+        didSet { UserDefaults.standard.set(smartToolsEnabled, forKey: "smartToolsEnabled") }
+    }
+    var smartResult: SmartTools.Result?
+
+    func runSmartTool(_ action: SmartTools.Action) {
+        guard smartToolsEnabled, let session else { return }
+        let text = session.text
+        let tags = self.tags
+        Task { smartResult = await SmartTools.run(action, text: text, vaultTags: tags) }
+    }
+
     // MARK: Smart drop
 
     /// Turns dropped items into notes in the folder being viewed: Markdown/text files are copied in,
