@@ -42,6 +42,7 @@ struct CommandPalette: View {
             (String(localized: "Writing direction: Automatic"), "globe", { store.session?.setDirection(.auto) }),
             (String(localized: "Open today’s note"), "calendar", { store.openDailyNote() }),
             (String(localized: "Find & replace"), "text.magnifyingglass", { store.showFindReplace = true }),
+            (String(localized: "Properties table"), "tablecells", { store.showProperties = true }),
             (String(localized: "Show graph"), "point.3.connected.trianglepath.dotted", { store.showGraph = true }),
             (String(localized: "Focus mode"), "eye", { store.focusMode.toggle() }),
             (String(localized: "Keyboard shortcuts"), "keyboard", { store.showShortcuts = true }),

@@ -31,15 +31,22 @@ struct DocumentInspector: View {
                         Text("FRONT MATTER").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                             .padding(.bottom, 12)
                         if matter.fields.isEmpty {
-                            Text("No metadata yet. Add a YAML block at the start of your note.")
+                            Text("No properties yet. Add one below; it is saved in a YAML block at the top of the note.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        ForEach(matter.fields.keys.sorted(), id: \.self) { key in
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(key).font(.system(size: 10)).foregroundStyle(.secondary)
-                                Text(matter.fields[key] ?? "").font(.system(size: 11)).textSelection(.enabled)
-                            }.padding(.bottom, 12)
+                        ForEach(matter.fields.keys.sorted().filter { $0 != "dir" }, id: \.self) { key in
+                            PropertyRow(key: key, value: matter.fields[key] ?? "") { newValue in
+                                session.edit(FrontMatter.setting(key, to: newValue, in: session.text))
+                            } remove: {
+                                session.edit(FrontMatter.removing(key, in: session.text))
+                            }
                         }
+                        NewPropertyRow { key, value in
+                            session.edit(FrontMatter.setting(key, to: value, in: session.text))
+                        }
+                        Button("All Properties…") { store.showProperties = true }
+                            .controlSize(.small).padding(.top, 4)
+                            .help("A table of properties across every note")
                         Divider().padding(.vertical, 8)
                         Text("DIRECTION").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
                         Picker("Direction", selection: Binding(get: { session.direction }, set: { session.setDirection($0) })) {
@@ -165,5 +172,60 @@ private struct LinksPanel: View {
         }
         // Re-scan when the note or its backlinks change.
         .task(id: "\(session.id.path)#\(store.backlinks[session.id]?.count ?? 0)") { await loadMentions() }
+    }
+}
+
+/// One editable front-matter property: edit the value and press Return, or remove it.
+private struct PropertyRow: View {
+    let key: String
+    let value: String
+    let commit: (String) -> Void
+    let remove: () -> Void
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(key).font(.system(size: 10)).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: remove) { Image(systemName: "minus.circle") }
+                    .buttonStyle(.plain).foregroundStyle(.tertiary)
+                    .help("Remove \(key)").accessibilityLabel(Text("Remove \(key)"))
+            }
+            TextField(key, text: $draft)
+                .textFieldStyle(.roundedBorder).font(.system(size: 11))
+                .onSubmit { if draft != value { commit(draft) } }
+                .accessibilityLabel(Text(key))
+        }
+        .padding(.bottom, 8)
+        .onAppear { draft = value }
+        .onChange(of: value) { _, newValue in draft = newValue }
+    }
+}
+
+private struct NewPropertyRow: View {
+    let add: (String, String) -> Void
+    @State private var key = ""
+    @State private var value = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("ADD PROPERTY").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.tertiary)
+            TextField("Name (e.g. status)", text: $key).textFieldStyle(.roundedBorder).font(.system(size: 11))
+            TextField("Value", text: $value).textFieldStyle(.roundedBorder).font(.system(size: 11))
+                .onSubmit(submit)
+            Button("Add", action: submit).controlSize(.small).disabled(cleanKey.isEmpty)
+        }.padding(.top, 4)
+    }
+
+    private var cleanKey: String {
+        key.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-").filter { !":#[]{}".contains($0) }
+    }
+
+    private func submit() {
+        guard !cleanKey.isEmpty else { return }
+        add(cleanKey, value)
+        key = ""
+        value = ""
     }
 }

@@ -83,6 +83,54 @@ public struct FrontMatter: Sendable {
         body = rest.isEmpty ? "" : rest.joined(separator: "\n") + (ProseScanner.endsWithNewline(source) ? "\n" : "")
     }
 
+    /// Sets `key: value` in the front matter (adding a block if needed), replacing any existing value —
+    /// including a multi-line list under the key. Everything else, and line endings, stay as they were.
+    public static func setting(_ key: String, to value: String, in source: String) -> String {
+        update(key, value: value, in: source)
+    }
+
+    /// Removes `key` (and any list lines under it) from the front matter.
+    public static func removing(_ key: String, in source: String) -> String {
+        update(key, value: nil, in: source)
+    }
+
+    /// Formats a value for YAML: lists as `[a, b]`, quoting text that YAML would misread.
+    public static func yamlValue(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") { return trimmed }
+        let needsQuotes = trimmed.isEmpty || trimmed.contains(": ") || trimmed.hasPrefix("#") || trimmed.hasPrefix("-")
+            || trimmed.hasPrefix("{") || trimmed.hasPrefix("\"") || trimmed.hasPrefix("'") || trimmed.hasSuffix(":")
+            || ["yes", "no", "true", "false", "null", "~", "on", "off"].contains(trimmed.lowercased())
+        return needsQuotes ? "\"" + trimmed.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" : trimmed
+    }
+
+    private static func update(_ key: String, value: String?, in source: String) -> String {
+        var lines = ProseScanner.splitLines(source)
+        let entry = value.map { key + ": " + yamlValue($0) }
+        guard lines.first?.content == "---",
+              let end = lines.indices.dropFirst().first(where: { lines[$0].content == "---" }) else {
+            guard let entry else { return source }
+            let newline = ProseScanner.newlineStyle(of: source)
+            return "---" + newline + entry + newline + "---" + newline + source
+        }
+        func isKey(_ line: String) -> Bool { line.hasPrefix(key + ":") }
+        guard let index = (1..<end).first(where: { isKey(lines[$0].content) }) else {
+            guard let entry else { return source }
+            lines.insert(SourceLine(content: entry, terminator: lines[0].terminator), at: end)
+            return ProseScanner.join(lines)
+        }
+        // Continuation lines of a block value: indented, or "- item" list entries.
+        var last = index
+        while last + 1 < end, lines[last + 1].content.first.map({ $0 == " " || $0 == "\t" || $0 == "-" }) == true { last += 1 }
+        if let entry {
+            lines[index].content = entry
+            if last > index { lines.removeSubrange((index + 1)...last) }
+        } else {
+            lines.removeSubrange(index...last)
+        }
+        return ProseScanner.join(lines)
+    }
+
     /// Sets `dir:` in the front matter (adding a block if needed), changing nothing else and keeping line endings.
     public static func settingDirection(_ direction: TextDirection, in source: String) -> String {
         var lines = ProseScanner.splitLines(source)

@@ -828,3 +828,17 @@ extension Result {
     #expect(WritingStats.streak(log: partial, today: today, threshold: 250, calendar: calendar) == 2)
     #expect(WritingStats.streak(log: [:], today: today, threshold: 250, calendar: calendar) == 0)
 }
+
+@Test func editsFrontMatterFieldsSafely() {
+    let source = "---\r\ntitle: Old\r\ntags:\r\n  - a\r\n  - b\r\nkeep: me\r\n---\r\nBody\r\n"
+    let retitled = FrontMatter.setting("title", to: "New: version", in: source)
+    #expect(retitled == "---\r\ntitle: \"New: version\"\r\ntags:\r\n  - a\r\n  - b\r\nkeep: me\r\n---\r\nBody\r\n")
+    let tagged = FrontMatter.setting("tags", to: "[x, y]", in: source)
+    #expect(tagged == "---\r\ntitle: Old\r\ntags: [x, y]\r\nkeep: me\r\n---\r\nBody\r\n")
+    #expect(FrontMatter(tagged).tags == ["x", "y"])
+    let removed = FrontMatter.removing("tags", in: source)
+    #expect(removed == "---\r\ntitle: Old\r\nkeep: me\r\n---\r\nBody\r\n")
+    #expect(FrontMatter.setting("status", to: "done", in: "Text") == "---\nstatus: done\n---\nText")
+    #expect(FrontMatter.setting("flag", to: "yes", in: "---\n---\n").contains("flag: \"yes\""))
+    #expect(FrontMatter.removing("missing", in: source) == source)
+}

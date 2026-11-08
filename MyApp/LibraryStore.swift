@@ -775,6 +775,39 @@ final class LibraryStore {
         return Set(files.map(\.url)).subtracting(connected)
     }
 
+    // MARK: Properties table
+
+    var showProperties = false
+
+    /// Front-matter fields of every note (open notes use their unsaved text).
+    func properties() -> [(file: VaultFile, fields: [String: String])] {
+        var texts = contents
+        for session in sessions { texts[session.id] = session.text }
+        return files.map { file in (file, texts[file.url].map { FrontMatter($0).fields } ?? [:]) }
+    }
+
+    /// Sets (or, with an empty value, removes) one property in a note.
+    func setProperty(_ key: String, to value: String, in file: VaultFile) async {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        func change(_ text: String) -> String {
+            trimmed.isEmpty ? FrontMatter.removing(key, in: text) : FrontMatter.setting(key, to: trimmed, in: text)
+        }
+        if let session = sessions.first(where: { $0.id == file.url }) {
+            session.edit(change(session.text))
+            return
+        }
+        guard let root = activeVault?.url else { return }
+        do {
+            let snapshot = try await fileService.read(file.url, root: root)
+            let updated = change(snapshot.text)
+            guard updated != snapshot.text else { return }
+            try await history.snapshot(snapshot.text, for: file.url, reason: "Autosave", minimumInterval: 300)
+            _ = try await fileService.save(updated, at: file.url, root: root, expected: snapshot.data, hadBOM: snapshot.hadBOM)
+            contents[file.url] = updated
+            scheduleRefresh()
+        } catch { report(error, context: String(localized: "“\(file.title)” was not changed.")) }
+    }
+
     // MARK: Graph and mentions
 
     var showGraph = false

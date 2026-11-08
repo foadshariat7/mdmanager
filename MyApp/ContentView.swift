@@ -79,6 +79,7 @@ struct ContentView: View {
         .sheet(isPresented: $store.showShortcuts) { ShortcutGuide() }
         .sheet(isPresented: $store.showFindReplace) { FindReplaceView(store: store) }
         .sheet(isPresented: $store.showGraph) { GraphView(store: store) }
+        .sheet(isPresented: $store.showProperties) { PropertiesView(store: store) }
         .sheet(isPresented: $store.showHistory) {
             if let session = store.session { HistoryView(session: session) }
         }
