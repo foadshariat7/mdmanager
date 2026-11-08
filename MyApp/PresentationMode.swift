@@ -1,54 +1,47 @@
 import SwiftUI
 import AppKit
 import WebKit
+import Observation
 import MarkVaultCore
 
-/// Opens a note as full-screen slides in its own window.
-@MainActor
-enum PresentationController {
-    private static var window: NSWindow?
+/// Shared state between the slide window and the presenter window.
+@MainActor @Observable
+final class PresentationState {
+    let title: String
+    let deck: [Presentation.Slide]
+    let direction: TextDirection
+    let rightToLeft: Bool
+    let assets: VaultAssetHandler
+    var index = 0
+    var theme: PreviewTheme { didSet { renderAll() } }
+    let started = Date()
+    private(set) var html: [String] = []
 
-    static func present(session: DocumentSession, theme: PreviewTheme) {
-        window?.close()
-        let slides = Presentation.slides(from: session.text).map { slide in
-            slideHTML(MarkdownRenderer.render(slide, direction: session.direction, options: slideOptions(theme)).html)
-        }
-        let view = PresentationView(title: session.title, slides: slides, rightToLeft: isRightToLeft(session),
-                                    assets: VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent()),
-                                    close: { window?.close() })
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = session.title
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.fullScreenPrimary]
-        window.contentView = NSHostingView(rootView: view)
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        window.toggleFullScreen(nil)
-        self.window = window
+    init(title: String, source: String, direction: TextDirection, fallbackTheme: PreviewTheme, assets: VaultAssetHandler) {
+        self.title = title
+        deck = Presentation.deck(from: source)
+        self.direction = direction
+        rightToLeft = Bidi.isRightToLeft(FrontMatter(source).body, direction: direction)
+        theme = Presentation.theme(in: source) ?? fallbackTheme
+        self.assets = assets
+        renderAll()
     }
 
-    private static func slideOptions(_ theme: PreviewTheme) -> RenderOptions {
+    var count: Int { max(1, deck.count) }
+    var notes: String { deck.indices.contains(index) ? deck[index].notes : "" }
+
+    func move(_ step: Int) { index = min(max(0, index + step), count - 1) }
+
+    private func renderAll() {
         var options = RenderOptions()
         options.theme = theme
         options.fontSize = 30
         options.contentWidth = 1200
         options.scripts = true
-        return options
-    }
-
-    /// Arrow keys follow reading direction: in a right-to-left note, ← goes forward.
-    private static func isRightToLeft(_ session: DocumentSession) -> Bool {
-        switch session.direction {
-        case .rtl: return true
-        case .ltr: return false
-        case .auto:
-            let body = FrontMatter(session.text).body
-            guard let first = body.unicodeScalars.first(where: { $0.properties.isAlphabetic }) else { return false }
-            return (0x0590...0x08FF).contains(first.value) || (0xFB1D...0xFEFC).contains(first.value)
+        html = deck.map { slide in
+            Self.slideHTML(MarkdownRenderer.render(slide.content, direction: direction, options: options).html)
         }
+        if html.isEmpty { html = [Self.slideHTML(MarkdownRenderer.render("", direction: direction, options: options).html)] }
     }
 
     /// Centers slide content and scales headings for a projector.
@@ -56,33 +49,127 @@ enum PresentationController {
         html.replacingOccurrences(of: "</style>", with: """
         html,body{height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center;padding:7vh 9vw;box-sizing:border-box}
         article{max-width:1200px;width:100%}h1{font-size:2.4em;margin-bottom:.5em}h2{font-size:1.7em;border:0}
-        pre{font-size:.75em}table{font-size:.85em}
+        pre{font-size:.75em}table{font-size:.85em}.copy-link{display:none}
         </style>
         """)
     }
 }
 
-private struct PresentationView: View {
-    let title: String
-    let slides: [String]
-    let rightToLeft: Bool
-    let assets: VaultAssetHandler
+/// Opens a note as full-screen slides, plus a presenter window with notes, the next slide, and a timer.
+/// With a second display, slides go full screen there and the presenter window stays on the main screen.
+@MainActor
+enum PresentationController {
+    private static var slideWindow: NSWindow?
+    private static var presenterWindow: NSWindow?
+
+    static func present(session: DocumentSession, theme: PreviewTheme) {
+        close()
+        let state = PresentationState(title: session.title, source: session.text, direction: session.direction,
+                                      fallbackTheme: theme,
+                                      assets: VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent()))
+        let screens = NSScreen.screens
+        let slideScreen = screens.count > 1 ? screens[1] : (NSScreen.main ?? screens.first)
+
+        let slides = makeWindow(title: session.title, size: NSSize(width: 1280, height: 800),
+                                content: SlideShowView(state: state, close: close))
+        slides.collectionBehavior = [.fullScreenPrimary]
+        if let frame = slideScreen?.frame { slides.setFrame(frame.insetBy(dx: frame.width * 0.1, dy: frame.height * 0.1), display: false) }
+        slides.makeKeyAndOrderFront(nil)
+        slides.toggleFullScreen(nil)
+        slideWindow = slides
+
+        // The presenter window only makes sense beside the slides on another screen, or when asked for.
+        if screens.count > 1 { showPresenter(state) }
+        presenterState = state
+    }
+
+    private static var presenterState: PresentationState?
+
+    static func showPresenter() {
+        if let presenterState { showPresenter(presenterState) }
+    }
+
+    private static func showPresenter(_ state: PresentationState) {
+        presenterWindow?.close()
+        let window = makeWindow(title: String(localized: "Presenter — \(state.title)"), size: NSSize(width: 900, height: 600),
+                                content: PresenterView(state: state, close: close))
+        window.titleVisibility = .visible
+        window.titlebarAppearsTransparent = false
+        if let main = NSScreen.screens.first?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: main.midX - 450, y: main.midY - 300))
+        }
+        window.makeKeyAndOrderFront(nil)
+        presenterWindow = window
+    }
+
+    static func close() {
+        slideWindow?.close()
+        presenterWindow?.close()
+        slideWindow = nil
+        presenterWindow = nil
+        presenterState = nil
+    }
+
+    private static func makeWindow<Content: View>(title: String, size: NSSize, content: Content) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = title
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.center()
+        return window
+    }
+}
+
+/// Keys shared by both windows: arrows follow reading direction (in right-to-left notes ← goes forward).
+private struct SlideKeys: ViewModifier {
+    let state: PresentationState
     let close: () -> Void
-    @State private var index = 0
     @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onAppear { focused = true }
+            .onKeyPress(keys: [.rightArrow, .leftArrow, .space, .pageDown, .pageUp, .home, .end, .return, .escape]) { press in
+                switch press.key {
+                case .rightArrow: state.move(state.rightToLeft ? -1 : 1)
+                case .leftArrow: state.move(state.rightToLeft ? 1 : -1)
+                case .space, .pageDown, .return: state.move(1)
+                case .pageUp: state.move(-1)
+                case .home: state.index = 0
+                case .end: state.index = state.count - 1
+                case .escape: close()
+                default: return .ignored
+                }
+                return .handled
+            }
+    }
+}
+
+private struct SlideShowView: View {
+    @Bindable var state: PresentationState
+    let close: () -> Void
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            SlideWebView(html: slides[index], assets: assets)
-                .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { move(1) })
+            SlideWebView(html: state.html[min(state.index, state.html.count - 1)], assets: state.assets)
+                .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { state.move(1) })
             HStack(spacing: 14) {
-                Button { move(rightToLeft ? 1 : -1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel(rightToLeft ? Text("Next slide") : Text("Previous slide"))
-                    .disabled(rightToLeft ? index == slides.count - 1 : index == 0)
-                Text("\(index + 1) / \(slides.count)").monospacedDigit()
-                Button { move(rightToLeft ? -1 : 1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel(rightToLeft ? Text("Previous slide") : Text("Next slide"))
-                    .disabled(rightToLeft ? index == 0 : index == slides.count - 1)
+                Button { state.move(state.rightToLeft ? 1 : -1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(state.rightToLeft ? Text("Next slide") : Text("Previous slide"))
+                Text("\(state.index + 1) / \(state.count)").monospacedDigit()
+                Button { state.move(state.rightToLeft ? -1 : 1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(state.rightToLeft ? Text("Previous slide") : Text("Next slide"))
                 Divider().frame(height: 14)
-                Button("Exit", action: close).keyboardShortcut(.cancelAction)
+                ThemeMenu(state: state)
+                Button { PresentationController.showPresenter() } label: { Image(systemName: "person.wave.2") }
+                    .help("Presenter view with notes").accessibilityLabel(Text("Presenter view"))
+                Button("Exit", action: close)
             }
             .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -91,32 +178,79 @@ private struct PresentationView: View {
             .opacity(0.85)
             GeometryReader { proxy in
                 Rectangle().fill(VaultStyle.accent)
-                    .frame(width: proxy.size.width * CGFloat(index + 1) / CGFloat(max(1, slides.count)), height: 3)
-                    .frame(maxWidth: .infinity, alignment: rightToLeft ? .trailing : .leading)
+                    .frame(width: proxy.size.width * CGFloat(state.index + 1) / CGFloat(state.count), height: 3)
+                    .frame(maxWidth: .infinity, alignment: state.rightToLeft ? .trailing : .leading)
             }.frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled()
-        .onAppear { focused = true }
-        .onKeyPress(keys: [.rightArrow, .leftArrow, .space, .pageDown, .pageUp, .home, .end, .return]) { press in
-            switch press.key {
-            case .rightArrow: move(rightToLeft ? -1 : 1)
-            case .leftArrow: move(rightToLeft ? 1 : -1)
-            case .space, .pageDown, .return: move(1)
-            case .pageUp: move(-1)
-            case .home: index = 0
-            case .end: index = slides.count - 1
-            default: return .ignored
-            }
-            return .handled
-        }
+        .modifier(SlideKeys(state: state, close: close))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(title), slide \(index + 1) of \(slides.count)")
+        .accessibilityLabel(Text("\(state.title), slide \(state.index + 1) of \(state.count)"))
     }
+}
 
-    private func move(_ step: Int) {
-        index = min(max(0, index + step), slides.count - 1)
+private struct ThemeMenu: View {
+    @Bindable var state: PresentationState
+    var body: some View {
+        Menu {
+            Picker("Theme", selection: $state.theme) {
+                ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.inline)
+        } label: { Image(systemName: "paintpalette") }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Slide theme (or set theme: dark in the note’s front matter)")
+            .accessibilityLabel(Text("Slide theme"))
+    }
+}
+
+/// Speaker notes, the next slide, and elapsed time.
+private struct PresenterView: View {
+    @Bindable var state: PresentationState
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Slide \(state.index + 1) of \(state.count)").font(.headline).monospacedDigit()
+                    Spacer()
+                    TimelineView(.periodic(from: state.started, by: 1)) { context in
+                        Text(Duration.seconds(context.date.timeIntervalSince(state.started)).formatted(.time(pattern: .minuteSecond)))
+                            .font(.system(.title2, design: .rounded).monospacedDigit())
+                            .accessibilityLabel(Text("Elapsed time"))
+                    }
+                }
+                Text("NOTES").font(.caption.bold()).foregroundStyle(.secondary)
+                ScrollView {
+                    Text(state.notes.isEmpty ? String(localized: "No notes for this slide. Add a line starting with “Note:” at the end of the slide.") : state.notes)
+                        .font(.system(size: 20))
+                        .foregroundStyle(state.notes.isEmpty ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                HStack {
+                    Button("Previous") { state.move(-1) }.disabled(state.index == 0)
+                    Button("Next") { state.move(1) }.disabled(state.index >= state.count - 1).buttonStyle(.borderedProminent)
+                    Spacer()
+                    ThemeMenu(state: state)
+                    Button("End Presentation", action: close)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("NEXT").font(.caption.bold()).foregroundStyle(.secondary)
+                if state.index + 1 < state.html.count {
+                    SlideWebView(html: state.html[state.index + 1], assets: state.assets)
+                        .aspectRatio(16 / 10, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                        .allowsHitTesting(false)
+                } else {
+                    Text("End of presentation").foregroundStyle(.secondary)
+                }
+                Spacer()
+            }.frame(width: 320)
+        }
+        .padding(20)
+        .modifier(SlideKeys(state: state, close: close))
     }
 }
 

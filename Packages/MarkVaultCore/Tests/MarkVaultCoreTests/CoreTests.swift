@@ -803,3 +803,13 @@ extension Result {
     #expect(SearchEngine.search(SearchQuery.parse("lang:swift"), in: docs).map(\.url.lastPathComponent) == ["a.md"])
     #expect(SearchEngine.search(SearchQuery.parse("code:python"), in: docs).map(\.url.lastPathComponent) == ["c.md"])
 }
+
+@Test func splitsSpeakerNotesFromSlides() {
+    let source = "---\ntheme: dark\n---\n# One\nPoint\n\nNote: Say hello\nand smile\n\n---\n\n## Two\n```\nNote: not a note\n```\n???\nSecret"
+    let deck = Presentation.deck(from: source)
+    #expect(deck.count == 2)
+    #expect(deck[0] == Presentation.Slide(content: "# One\nPoint", notes: "Say hello\nand smile"))
+    #expect(deck[1].content == "## Two\n```\nNote: not a note\n```")
+    #expect(deck[1].notes == "Secret")
+    #expect(Presentation.theme(in: source) == .midnight)
+}
