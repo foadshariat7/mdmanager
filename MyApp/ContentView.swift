@@ -20,7 +20,14 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 420)
         } detail: {
             if let session = store.session {
-                DocumentWorkspace(store: store, session: session).id(session.id)
+                if let second = store.secondarySession, !store.isDistractionFree {
+                    HSplitView {
+                        DocumentWorkspace(store: store, session: session).id(session.id).frame(minWidth: 380)
+                        DocumentWorkspace(store: store, session: second, secondary: true).id("second-" + second.id.path).frame(minWidth: 380)
+                    }
+                } else {
+                    DocumentWorkspace(store: store, session: session).id(session.id)
+                }
             } else {
                 ContentUnavailableView {
                     Label("Make room for a thought", systemImage: "square.and.pencil")

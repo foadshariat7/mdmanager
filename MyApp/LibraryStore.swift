@@ -299,6 +299,9 @@ final class LibraryStore {
                     await open(url)
                 }
             }
+            if let path = UserDefaults.standard.string(forKey: "secondaryNote"), sessions.contains(where: { $0.id.path == path }) {
+                secondaryURL = URL(fileURLWithPath: path)
+            }
             let lastNote = UserDefaults.standard.string(forKey: "lastNote")
             let first = files.first { $0.url.path == lastNote } ??
                 files.first { $0.title == "Welcome to MarkVault" } ?? files.first
@@ -940,8 +943,10 @@ final class LibraryStore {
         sessions.first { $0.id == url }?.reveal(line: line)
     }
 
-    func open(_ url: URL) async {
-        if sessions.contains(where: { $0.id == url }) { selectedURL = url; return }
+    func open(_ url: URL) async { await open(url, select: true) }
+
+    func open(_ url: URL, select: Bool) async {
+        if sessions.contains(where: { $0.id == url }) { if select { selectedURL = url }; return }
         guard let vault = vaults.first(where: { url.path.hasPrefix($0.url.path + "/") }) else { return }
         do {
             let snapshot = try await fileService.read(url, root: vault.url)
@@ -953,9 +958,11 @@ final class LibraryStore {
             session.onTextChange = { [weak self] in self?.scheduleLiveIndex($0) }
             session.configure(options: renderOptions)
             await session.recoverIfNeeded()
+            if let saved = (UserDefaults.standard.dictionary(forKey: "tabModes") as? [String: String])?[url.path],
+               let mode = WorkspaceMode(rawValue: saved) { session.mode = mode }
             sessions.append(session)
             persistWorkspace()
-            selectedURL = url
+            if select { selectedURL = url }
             UserDefaults.standard.set(url.path, forKey: "lastNote")
             let item = record(url)
             item.lastOpened = .now
@@ -965,6 +972,7 @@ final class LibraryStore {
     }
 
     func close(_ session: DocumentSession) async {
+        if secondaryURL == session.id { secondaryURL = nil }
         guard await session.flush() else { errorMessage = String(localized: "Resolve this note’s save issue before closing it."); return }
         sessions.removeAll { $0.id == session.id }
         persistWorkspace()
@@ -1515,8 +1523,44 @@ final class LibraryStore {
         return blocked
     }
 
+    // MARK: Tabs and panes
+
+    /// Pinned tabs stay first and are not closed by Close Note.
+    private(set) var pinnedTabs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "pinnedTabs") ?? [])
+    /// The note shown in the second pane, beside the selected one.
+    var secondaryURL: URL? { didSet { persistWorkspace() } }
+    var secondarySession: DocumentSession? {
+        guard let secondaryURL, secondaryURL != selectedURL else { return nil }
+        return sessions.first { $0.id == secondaryURL }
+    }
+    /// Tabs in display order: pinned first.
+    var orderedSessions: [DocumentSession] {
+        sessions.filter { pinnedTabs.contains($0.id.path) } + sessions.filter { !pinnedTabs.contains($0.id.path) }
+    }
+
+    func togglePin(_ session: DocumentSession) {
+        if pinnedTabs.remove(session.id.path) == nil { pinnedTabs.insert(session.id.path) }
+        persistWorkspace()
+    }
+
+    func openInSecondPane(_ url: URL) {
+        Task {
+            await open(url, select: false)
+            secondaryURL = url
+        }
+    }
+
+    func closeOtherTabs(keeping session: DocumentSession) {
+        Task {
+            for other in sessions where other.id != session.id && !pinnedTabs.contains(other.id.path) { await close(other) }
+        }
+    }
+
     func persistWorkspace() {
         UserDefaults.standard.set(sessions.map { $0.id.path }, forKey: "openTabs")
+        UserDefaults.standard.set(Array(pinnedTabs), forKey: "pinnedTabs")
+        UserDefaults.standard.set(secondaryURL?.path, forKey: "secondaryNote")
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: sessions.map { ($0.id.path, $0.mode.rawValue) }), forKey: "tabModes")
         UserDefaults.standard.set(theme.rawValue, forKey: "theme")
         UserDefaults.standard.set(fontSize, forKey: "fontSize")
     }

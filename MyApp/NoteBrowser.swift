@@ -143,6 +143,7 @@ struct NoteContextMenu: View {
     let file: VaultFile
     var body: some View {
         Button("Open") { Task { await store.open(file.url) } }
+        Button("Open in Second Pane") { store.openInSecondPane(file.url) }
         Button(store.favorites.contains(file.url.path) ? "Remove Favorite" : "Add to Favorites") {
             store.toggleFavorite(file.url)
         }

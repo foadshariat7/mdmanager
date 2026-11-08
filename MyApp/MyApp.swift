@@ -57,7 +57,9 @@ struct MarkVaultApp: App {
                     .keyboardShortcut("s", modifiers: [.command, .option])
                 Button("Version History…") { store.showHistory = true }.keyboardShortcut("y", modifiers: [.command, .option])
                 Button("Close Note") {
-                    if let session = store.session { Task { await store.close(session) } }
+                    guard let session = store.session else { return }
+                    if store.pinnedTabs.contains(session.id.path) { store.toast = String(localized: "Unpin this tab to close it"); return }
+                    Task { await store.close(session) }
                 }.keyboardShortcut("w", modifiers: [.command, .shift])
             }
             CommandMenu("Note") {
@@ -127,6 +129,9 @@ struct MarkVaultApp: App {
             }
             CommandGroup(after: .sidebar) {
                 Button("Toggle Outline") { store.showInspector.toggle() }
+                Button("Pin Tab") { if let session = store.session { store.togglePin(session) } }
+                    .disabled(store.session == nil)
+                Button("Close Second Pane") { store.secondaryURL = nil }.disabled(store.secondaryURL == nil)
                 Button("Editor") { store.session?.mode = .editor }.keyboardShortcut("1", modifiers: [.command, .option])
                 Button("Split") { store.session?.mode = .split }.keyboardShortcut("2", modifiers: [.command, .option])
                 Button("Preview") { store.session?.mode = .preview }.keyboardShortcut("3", modifiers: [.command, .option])

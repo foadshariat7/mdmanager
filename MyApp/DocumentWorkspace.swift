@@ -5,13 +5,26 @@ import MarkVaultCore
 struct DocumentWorkspace: View {
     @Bindable var store: LibraryStore
     @Bindable var session: DocumentSession
+    /// The second pane: no tab bar, with a button to close the pane.
+    var secondary = false
     @State private var lineNumbers = false
     @State private var softWrap = true
 
     var body: some View {
         VStack(spacing: 0) {
             if !store.isDistractionFree {
-            WorkspaceTabs(store: store)
+            if secondary {
+                HStack {
+                    Image(systemName: "rectangle.split.2x1").foregroundStyle(.tertiary)
+                    Text("Second pane").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { store.secondaryURL = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("Close the second pane").accessibilityLabel(Text("Close the second pane"))
+                }.padding(.horizontal, 16).padding(.vertical, 12).background(.primary.opacity(0.025))
+            } else {
+                WorkspaceTabs(store: store)
+            }
             HStack(spacing: 9) {
                 Image(systemName: "folder").foregroundStyle(.tertiary)
                 Text(session.id.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary)
@@ -125,6 +138,7 @@ struct DocumentWorkspace: View {
             if !store.isDistractionFree { DocumentStatusBar(store: store, session: session) }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .onChange(of: session.mode) { _, _ in store.persistWorkspace() }
         .overlay(alignment: .topTrailing) {
             if store.isDistractionFree {
                 HStack(spacing: 10) {
@@ -150,18 +164,32 @@ private struct WorkspaceTabs: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                ForEach(store.sessions) { session in
+                ForEach(store.orderedSessions) { session in
+                    let pinned = store.pinnedTabs.contains(session.id.path)
                     HStack(spacing: 7) {
                         Button { store.selectedURL = session.id } label: {
                             HStack(spacing: 7) {
-                                Image(systemName: "doc.text").foregroundStyle(VaultStyle.accent)
+                                Image(systemName: pinned ? "pin.fill" : "doc.text").foregroundStyle(VaultStyle.accent)
+                                    .accessibilityLabel(pinned ? Text("Pinned") : Text(""))
                                 Text(session.title).lineLimit(1)
                                 if session.isDirty { Circle().fill(.orange).frame(width: 5, height: 5) }
                             }.padding(.leading, 15).padding(.vertical, 13)
                         }.buttonStyle(.plain)
-                        Button { Task { await store.close(session) } } label: {
-                            Image(systemName: "xmark").font(.system(size: 8)).foregroundStyle(.tertiary)
-                        }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab").accessibilityLabel(Text("Close tab"))
+                        if !pinned {
+                            Button { Task { await store.close(session) } } label: {
+                                Image(systemName: "xmark").font(.system(size: 8)).foregroundStyle(.tertiary)
+                            }.buttonStyle(.plain).padding(.trailing, 14).help("Close tab").accessibilityLabel(Text("Close tab"))
+                        } else {
+                            Spacer().frame(width: 8)
+                        }
+                    }
+                    .contextMenu {
+                        Button(pinned ? "Unpin Tab" : "Pin Tab") { store.togglePin(session) }
+                        Button("Open in Second Pane") { store.openInSecondPane(session.id) }
+                            .disabled(session.id == store.selectedURL)
+                        Divider()
+                        Button("Close Other Tabs") { store.closeOtherTabs(keeping: session) }
+                        if !pinned { Button("Close Tab") { Task { await store.close(session) } } }
                     }
                     .font(.system(size: 10, weight: store.selectedURL == session.id ? .medium : .regular))
                     .frame(maxWidth: 230)
