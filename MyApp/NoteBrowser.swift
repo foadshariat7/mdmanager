@@ -127,6 +127,13 @@ struct NoteBrowser: View {
             }.padding(.horizontal, 20).padding(.vertical, 14)
         }
         .background(Color(nsColor: .controlBackgroundColor))
+        // Drop files, images, PDFs, or web links here to make notes from them.
+        .dropDestination(for: URL.self) { urls, _ in
+            let outside = urls.filter { url in !store.files.contains { $0.url == url } }
+            guard !outside.isEmpty else { return false }
+            store.importDropped(outside)
+            return true
+        }
     }
 
     private func open(_ file: VaultFile) {

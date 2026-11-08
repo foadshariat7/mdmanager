@@ -869,6 +869,49 @@ final class LibraryStore {
         } catch { report(error) }
     }
 
+    // MARK: Smart drop
+
+    /// Turns dropped items into notes in the folder being viewed: Markdown/text files are copied in,
+    /// images and PDFs go to assets/ with a note that shows or links them, web links become link notes.
+    func importDropped(_ urls: [URL]) {
+        guard let root = activeVault?.url, let folder = currentFolderURL else { return }
+        Task {
+            var created = 0
+            for url in urls {
+                do {
+                    let ext = url.pathExtension.lowercased()
+                    if url.isFileURL {
+                        let name = url.deletingPathExtension().lastPathComponent
+                        if ["md", "markdown", "txt", "text"].contains(ext) {
+                            let data = try Data(contentsOf: url)
+                            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                            _ = try await fileService.create(name, text: text, in: folder, root: root)
+                        } else if ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "pdf", "tif", "tiff"].contains(ext) {
+                            let note = folder.appendingPathComponent(name + ".md")
+                            let path = try await fileService.saveAsset(try Data(contentsOf: url), name: name, fileExtension: ext,
+                                                                       beside: note, root: root)
+                            let body = ext == "pdf" ? "# \(name)\n\n[\(url.lastPathComponent)](\(path))\n" : "# \(name)\n\n![\(name)](\(path))\n"
+                            _ = try await fileService.create(name, text: body, in: folder, root: root)
+                        } else { continue }
+                    } else if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                        let last = url.deletingPathExtension().lastPathComponent
+                        let title = ((url.host() ?? "Link") + (last.isEmpty || last == "/" ? "" : " " + last))
+                            .replacingOccurrences(of: "/", with: " ").replacingOccurrences(of: ":", with: " ")
+                        let body = "# \(title)\n\n<\(url.absoluteString)>\n\nSaved \(DailyNote.name(for: .now)).\n"
+                        _ = try await fileService.create(title, text: body, in: folder, root: root)
+                    } else { continue }
+                    created += 1
+                } catch {
+                    report(error, context: String(localized: "“\(url.lastPathComponent)” could not be added."))
+                }
+            }
+            if created > 0 {
+                toast = created == 1 ? String(localized: "Added 1 note") : String(localized: "Added \(created) notes")
+                await refresh()
+            }
+        }
+    }
+
     // MARK: Graph and mentions
 
     var showGraph = false
