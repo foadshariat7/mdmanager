@@ -79,6 +79,8 @@ struct MarkVaultApp: App {
                 Divider()
                 Toggle("Focus Mode", isOn: $store.focusMode).keyboardShortcut(.return, modifiers: [.command, .option])
                     .disabled(store.session == nil)
+                Toggle("Reader Mode", isOn: $store.readerMode).keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(store.session == nil)
                 Button("Quick Capture (⌃⌥Space)") { QuickCapturePanel.toggle(store: store) }
                 Button("Start Presentation") {
                     if let session = store.session { PresentationController.present(session: session, theme: store.theme) }
@@ -98,6 +100,28 @@ struct MarkVaultApp: App {
                     ForEach(PreviewTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Slider(value: $store.fontSize, in: 12...28, step: 1) { Text("Text size") }
+                Section("Preview typography") {
+                    Picker("Typeface", selection: $store.previewFont) {
+                        Text("System").tag(PreviewFont.system)
+                        Text("Serif").tag(PreviewFont.serif)
+                        Text("Naskh (Arabic script)").tag(PreviewFont.naskh)
+                        Text("Rounded").tag(PreviewFont.rounded)
+                    }
+                    Slider(value: $store.lineHeight, in: 1.3...2.4, step: 0.05) {
+                        Text("Line spacing")
+                    }
+                    Slider(value: $store.contentWidth, in: 560...1200, step: 20) { Text("Text width") }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Custom CSS")
+                        TextEditor(text: $store.customCSS)
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(height: 90)
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary))
+                            .accessibilityLabel(Text("Custom CSS"))
+                        Text("Applied after the theme, e.g. article { font-size: 18px }. Remote files stay blocked.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("Quick capture") {
                     LabeledContent("Shortcut", value: delegate.hotKeyRegistered ? "⌃⌥Space, or the menu bar tray"
                                                                  : "Menu bar tray (⌃⌥Space is used by another app)")

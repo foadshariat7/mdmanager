@@ -33,11 +33,47 @@ final class LibraryStore {
     /// Custom sort position per note path.
     private(set) var customOrder: [String: Double] = [:]
     var labelFilter: LabelColor?
-    var theme: PreviewTheme = .system {
-        didSet { sessions.forEach { $0.configure(theme: theme, fontSize: fontSize) } }
+    var theme: PreviewTheme = .system { didSet { applyRenderOptions() } }
+    var fontSize = 17.0 { didSet { applyRenderOptions() } }
+    // Typography (Settings ▸ Preview), persisted.
+    var lineHeight = UserDefaults.standard.object(forKey: "lineHeight") as? Double ?? 1.85 {
+        didSet { UserDefaults.standard.set(lineHeight, forKey: "lineHeight"); applyRenderOptions() }
     }
-    var fontSize = 17.0 {
-        didSet { sessions.forEach { $0.configure(theme: theme, fontSize: fontSize) } }
+    var contentWidth = UserDefaults.standard.object(forKey: "contentWidth") as? Double ?? 760 {
+        didSet { UserDefaults.standard.set(contentWidth, forKey: "contentWidth"); applyRenderOptions() }
+    }
+    var previewFont = PreviewFont(rawValue: UserDefaults.standard.string(forKey: "previewFont") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(previewFont.rawValue, forKey: "previewFont"); applyRenderOptions() }
+    }
+    var customCSS = UserDefaults.standard.string(forKey: "customCSS") ?? "" {
+        didSet { UserDefaults.standard.set(customCSS, forKey: "customCSS"); applyRenderOptions() }
+    }
+    /// Distraction-free reading: the preview alone, without library or toolbars.
+    var readerMode = false {
+        didSet {
+            if readerMode { focusMode = false }
+            applyRenderOptions()
+        }
+    }
+    /// Focus or reader mode: library, toolbars, and panels are hidden.
+    var isDistractionFree: Bool { focusMode || readerMode }
+
+    /// How notes are rendered in the preview right now.
+    var renderOptions: RenderOptions {
+        var options = RenderOptions()
+        options.theme = theme
+        options.fontSize = fontSize
+        options.lineHeight = lineHeight
+        options.contentWidth = Int(readerMode ? max(contentWidth, 820) : contentWidth)
+        options.font = previewFont
+        options.customCSS = customCSS
+        options.scripts = true
+        return options
+    }
+
+    private func applyRenderOptions() {
+        let options = renderOptions
+        sessions.forEach { $0.configure(options: options) }
     }
     private(set) var favorites: Set<String> = []
     private(set) var recent: Set<String> = []
@@ -111,7 +147,7 @@ final class LibraryStore {
     let history: HistoryService
     var showHistory = false
     /// Hides everything but the editor and keeps the caret line centered.
-    var focusMode = false
+    var focusMode = false { didSet { if focusMode { readerMode = false } } }
 
     // MARK: Settings (persisted in UserDefaults)
     var inboxName = UserDefaults.standard.string(forKey: "inboxName") ?? "Inbox" {
@@ -557,7 +593,7 @@ final class LibraryStore {
             let session = DocumentSession(url: url, root: vault.url, snapshot: snapshot, files: fileService, recovery: recovery, history: history)
             session.setNoteKeys(noteKeys)
             session.onTextChange = { [weak self] in self?.scheduleLiveIndex($0) }
-            session.configure(theme: theme, fontSize: fontSize)
+            session.configure(options: renderOptions)
             await session.recoverIfNeeded()
             sessions.append(session)
             persistWorkspace()
@@ -938,8 +974,13 @@ final class LibraryStore {
     }
 
     /// Renders for export: always the light paper theme, so files look the same anywhere.
-    private func exportRendering(_ session: DocumentSession) -> RenderedDocument {
-        MarkdownRenderer.render(session.text, direction: session.direction, theme: .paper, fontSize: 16, noteKeys: noteKeys)
+    private func exportRendering(_ session: DocumentSession, scripts: Bool = true) -> RenderedDocument {
+        var options = renderOptions
+        options.scripts = scripts
+        options.theme = .paper
+        options.fontSize = 16
+        options.contentWidth = 900
+        return MarkdownRenderer.render(session.text, direction: session.direction, options: options, noteKeys: noteKeys)
     }
 
     private func askForExportURL(_ session: DocumentSession, type: UTType) -> URL? {
@@ -952,7 +993,7 @@ final class LibraryStore {
 
     func exportHTML() {
         guard let session, let url = askForExportURL(session, type: .html) else { return }
-        let html = NoteExporter.standaloneHTML(exportRendering(session).html,
+        let html = NoteExporter.standaloneHTML(exportRendering(session, scripts: false).html,
                                                noteDirectory: session.id.deletingLastPathComponent(), root: session.root)
         do {
             try html.write(to: url, atomically: true, encoding: .utf8)

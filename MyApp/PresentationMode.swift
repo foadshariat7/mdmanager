@@ -11,7 +11,7 @@ enum PresentationController {
     static func present(session: DocumentSession, theme: PreviewTheme) {
         window?.close()
         let slides = Presentation.slides(from: session.text).map { slide in
-            slideHTML(MarkdownRenderer.render(slide, direction: session.direction, theme: theme, fontSize: 30).html)
+            slideHTML(MarkdownRenderer.render(slide, direction: session.direction, options: slideOptions(theme)).html)
         }
         let view = PresentationView(title: session.title, slides: slides, rightToLeft: isRightToLeft(session),
                                     assets: VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent()),
@@ -28,6 +28,15 @@ enum PresentationController {
         window.makeKeyAndOrderFront(nil)
         window.toggleFullScreen(nil)
         self.window = window
+    }
+
+    private static func slideOptions(_ theme: PreviewTheme) -> RenderOptions {
+        var options = RenderOptions()
+        options.theme = theme
+        options.fontSize = 30
+        options.contentWidth = 1200
+        options.scripts = true
+        return options
     }
 
     /// Arrow keys follow reading direction: in a right-to-left note, ← goes forward.
@@ -125,8 +134,9 @@ private struct SlideWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.setURLSchemeHandler(assets, forURLScheme: "vault-asset")
+        configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         let web = PassiveWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = context.coordinator
         return web

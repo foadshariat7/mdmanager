@@ -322,3 +322,81 @@ private func vaultFile(_ root: URL, _ relative: String) -> VaultFile {
     #expect(ProseScanner.lines(of: "a\r\nb\rc\nd").map(String.init) == ["a", "b", "c", "d"])
     #expect(ProseScanner.join(ProseScanner.splitLines("a\r\nb\rc\n")) == "a\r\nb\rc\n")
 }
+
+// MARK: Viewing extensions
+
+@Test func rendersInlineAndDisplayMathWithoutMarkdownInterference() {
+    let html = MarkdownRenderer.render("Euler: $e^{i\\pi}+1=0$ and $a_1 * b_2 * c$.\n\n$$\n\\int_0^1 x^2 dx\n$$\n\nAfter").bodyHTML
+    #expect(html.contains("<span class=\"math math-inline\" dir=\"ltr\">e^{i\\pi}+1=0</span>"))
+    #expect(html.contains("<span class=\"math math-inline\" dir=\"ltr\">a_1 * b_2 * c</span>"))
+    #expect(html.contains("<div class=\"math math-display\" dir=\"ltr\">\\int_0^1 x^2 dx</div>"))
+    #expect(!html.contains("<em>"))
+    #expect(html.contains("data-line=\"7\">After"))
+}
+
+@Test func currencyAndCodeAreNotMath() {
+    let html = MarkdownRenderer.render("It costs $5 and $10 today. `$x$` stays code.\n\n```\n$y$\n```").bodyHTML
+    #expect(!html.contains("math"))
+    #expect(html.contains("<code dir=\"ltr\">$x$</code>"))
+}
+
+@Test func rendersFootnotesInReferenceOrder() {
+    let source = "Second[^b] then first[^a]. Unknown[^zzz].\n\n[^a]: Alpha note.\n[^b]: Beta **bold**\n    continued."
+    let html = MarkdownRenderer.render(source).bodyHTML
+    #expect(html.contains("Second<sup class=\"footnote-ref\" id=\"fnref-1\"><a href=\"#fn-1\">1</a></sup>"))
+    #expect(html.contains("first<sup class=\"footnote-ref\" id=\"fnref-2\"><a href=\"#fn-2\">2</a></sup>"))
+    #expect(html.contains("Unknown[^zzz]"))
+    #expect(html.contains("<li id=\"fn-1\"><p dir=\"auto\" data-line=\"1\">Beta <strong>bold</strong>\ncontinued.</p>"))
+    #expect(html.contains("<li id=\"fn-2\"><p dir=\"auto\" data-line=\"1\">Alpha note.</p>"))
+    #expect(!html.contains("Alpha note.</p>\n<p")) // definitions are not rendered inline
+}
+
+@Test func rendersCalloutsInEveryDirection() {
+    let html = MarkdownRenderer.render("> [!WARNING] Careful now\n> The *stove* is hot.\n\n> [!tip]\n> نکته", direction: .auto).bodyHTML
+    #expect(html.contains("<div class=\"callout callout-warning\" dir=\"auto\" data-line=\"1\"><div class=\"callout-title\"><span class=\"callout-icon\" aria-hidden=\"true\">⚠️</span> Careful now</div>"))
+    #expect(html.contains("The <em>stove</em> is hot."))
+    #expect(html.contains("callout callout-tip"))
+    #expect(html.contains("> Tip</div>") || html.contains("</span> Tip</div>"))
+    #expect(html.contains("نکته"))
+}
+
+@Test func replacesEmojiShortcodesOutsideCode() {
+    let html = MarkdownRenderer.render("Ship it :rocket: :+1: at 10:30:45 `:rocket:` :not_an_emoji:").bodyHTML
+    #expect(html.contains("Ship it 🚀 👍 at 10:30:45"))
+    #expect(html.contains("<code dir=\"ltr\">:rocket:</code>"))
+    #expect(html.contains(":not_an_emoji:"))
+    #expect(EmojiShortcodes.replace(in: ":grinning_face:") == "😀")
+}
+
+@Test func rendersDiagramsCodeLanguagesAndTableAlignment() {
+    let source = "```mermaid\ngraph TD; A-->B\n```\n\n```Swift\nlet a = 1\n```\n\n| L | C | R |\n|:--|:-:|--:|\n| 1 | 2 | 3 |"
+    let result = MarkdownRenderer.render(source)
+    #expect(result.bodyHTML.contains("<div class=\"mermaid\" dir=\"ltr\" data-line=\"1\">graph TD; A--&gt;B</div>"))
+    #expect(result.bodyHTML.contains("<code class=\"language-swift\">let a = 1</code>"))
+    #expect(result.bodyHTML.contains("<td dir=\"auto\" class=\"align-center\">2</td>"))
+    #expect(result.bodyHTML.contains("<td dir=\"auto\" class=\"align-end\">3</td>"))
+}
+
+@Test func scriptsLoadOnlyFromTheBundleAndOnlyWhenNeeded() {
+    var options = RenderOptions()
+    options.scripts = true
+    let plain = MarkdownRenderer.render("Just text", options: options).html
+    #expect(plain.contains("script-src mv-asset://local/;"))
+    #expect(!plain.contains("katex") && !plain.contains("mermaid.min.js") && !plain.contains("mv-highlight"))
+    let rich = MarkdownRenderer.render("$x$\n\n```js\n1\n```\n\n```mermaid\nA\n```", options: options).html
+    #expect(rich.contains("katex.min.js") && rich.contains("mermaid.min.js") && rich.contains("mv-highlight.min.js"))
+    #expect(!MarkdownRenderer.render("$x$").html.contains("script-src"))
+    #expect(MarkdownRenderer.render("<script>alert(1)</script>", options: options).bodyHTML.contains("&lt;script&gt;"))
+}
+
+@Test func customCSSCannotCloseTheStyleTag() {
+    var options = RenderOptions()
+    options.customCSS = "body{color:red}</style><script>alert(1)</script>"
+    let html = MarkdownRenderer.render("x", options: options).html
+    #expect(!html.contains("</style><script>"))
+}
+
+@Test func outlineHeadingLinesIncludeFrontMatter() {
+    let result = MarkdownRenderer.render("---\ndir: rtl\n---\n# Title\n\n## Part")
+    #expect(result.headings.map(\.line) == [4, 6])
+}

@@ -47,8 +47,9 @@ private final class PDFJob: NSObject, WKNavigationDelegate {
         let width = printInfo.paperSize.width - 72
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         if let assets { configuration.setURLSchemeHandler(assets, forURLScheme: "vault-asset") }
+        configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: printInfo.paperSize.height), configuration: configuration)
         web.appearance = NSAppearance(named: .aqua)  // printed pages are always light
         web.navigationDelegate = self
@@ -67,6 +68,9 @@ private final class PDFJob: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         Task { @MainActor in
+            // Let highlighting, math, and diagrams finish before laying out pages.
+            _ = try? await webView.callAsyncJavaScript("return window.mvRender ? await window.mvRender() : true",
+                                                       contentWorld: .page)
             try? await Task.sleep(for: .milliseconds(250))  // let local images decode
             let info = NSPrintInfo.shared.copy() as! NSPrintInfo
             info.jobDisposition = .save

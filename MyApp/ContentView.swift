@@ -81,8 +81,8 @@ struct ContentView: View {
             if let session = store.session { HistoryView(session: session) }
         }
         .task { await store.start() }
-        .onChange(of: store.focusMode) { _, focused in
-            withAnimation(.easeInOut(duration: 0.2)) { visibility = focused ? .detailOnly : .all }
+        .onChange(of: store.isDistractionFree) { _, hidden in
+            withAnimation(.easeInOut(duration: 0.2)) { visibility = hidden ? .detailOnly : .all }
         }
     }
 }
@@ -98,7 +98,7 @@ struct ShortcutGuide: View {
         ("Quick Open", "⌘P"), ("Command palette", "⌘⇧P"),
         ("Bold", "⌘B"), ("Italic", "⌘I"), ("Insert link", "⌘K"),
         ("Find in editor", "⌘F"), ("Cycle direction", "⌘⇧D"),
-        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌘⇧C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
+        ("Quick capture", "⌃⌥Space"), ("Today’s note", "⌘⇧T"), ("Focus mode", "⌥⌘↩"), ("Reader mode", "⌥⌘R"), ("Present", "⌥⌘P"), ("Export PDF", "⇧⌘E"), ("Version history", "⌥⌘Y"), ("Save version", "⌥⌘S"), ("Copy Markdown", "⌘⇧C"), ("Copy rich text", "⌃⇧⌘C"), ("Keyboard shortcuts", "⌘/")
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

@@ -41,8 +41,7 @@ final class DocumentSession: Identifiable {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var revision = 0
-    @ObservationIgnored private var theme: PreviewTheme = .system
-    @ObservationIgnored private var fontSize = 17.0
+    @ObservationIgnored private var options = RenderOptions()
     @ObservationIgnored private var noteKeys: Set<String>?
 
     init(url: URL, root: URL, snapshot: FileSnapshot, files: FileService, recovery: RecoveryService, history: HistoryService) {
@@ -87,9 +86,9 @@ final class DocumentSession: Identifiable {
         edit(FrontMatter.settingDirection(value, in: text))
     }
 
-    func configure(theme: PreviewTheme, fontSize: Double) {
-        self.theme = theme
-        self.fontSize = fontSize
+    func configure(options: RenderOptions) {
+        guard options != self.options else { return }
+        self.options = options
         scheduleRender()
     }
 
@@ -105,13 +104,12 @@ final class DocumentSession: Identifiable {
         renderTask?.cancel()
         let source = text
         let direction = direction
-        let theme = theme
-        let font = fontSize
+        let options = options
         let keys = noteKeys
         renderTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             let result = await Task.detached(priority: .userInitiated) {
-                MarkdownRenderer.render(source, direction: direction, theme: theme, fontSize: font, noteKeys: keys)
+                MarkdownRenderer.render(source, direction: direction, options: options, noteKeys: keys)
             }.value
             guard !Task.isCancelled, let self, self.text == source else { return }
             rendered = result

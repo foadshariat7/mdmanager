@@ -14,8 +14,11 @@ struct MarkdownPreview: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        // Only bundled scripts can run: the page's policy allows scripts from mv-asset: alone,
+        // and rendered note content never contains script.
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.setURLSchemeHandler(context.coordinator.assets, forURLScheme: "vault-asset")
+        configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
@@ -128,7 +131,7 @@ struct MarkdownPreview: NSViewRepresentable {
         func replaceBody(_ body: String, in web: WKWebView) {
             // The body comes from the allowlisting renderer; JSON-encoding makes it a safe JS string literal.
             guard let data = try? JSONEncoder().encode(body), let literal = String(data: data, encoding: .utf8) else { return }
-            var script = "document.querySelector('article').innerHTML = \(literal);"
+            var script = "document.querySelector('article').innerHTML = \(literal); window.mvRender && window.mvRender();"
             if followsEditor { script += Self.syncScript(line) }
             run(script, in: web)
         }
@@ -160,6 +163,8 @@ struct MarkdownPreview: NSViewRepresentable {
                      decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
             if navigationAction.navigationType == .linkActivated {
+                // In-page anchors (footnotes, headings) scroll within the preview.
+                if url.scheme == "about", url.fragment != nil { decisionHandler(.allow); return }
                 if ["https", "http", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
                 else if ["vault-note", "vault-tag", "vault-task"].contains(url.scheme ?? "") { onVaultLink(url) }
                 decisionHandler(.cancel)
@@ -195,6 +200,30 @@ final class VaultAssetHandler: NSObject, WKURLSchemeHandler {
             urlSchemeTask.didReceive(data)
             urlSchemeTask.didFinish()
         } catch { urlSchemeTask.didFailWithError(error) }
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+}
+
+/// Serves MarkVault's own bundled preview files (highlighter, KaTeX, Mermaid, fonts) to web views.
+/// Only flat file names that exist in the app bundle with an allowed extension are served.
+final class AppAssetHandler: NSObject, WKURLSchemeHandler {
+    @MainActor static let shared = AppAssetHandler()
+    private static let types = ["js": "text/javascript", "css": "text/css", "woff2": "font/woff2", "ttf": "font/ttf"]
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url else { urlSchemeTask.didFailWithError(URLError(.badURL)); return }
+        let name = url.lastPathComponent
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard let mime = Self.types[ext], !name.hasPrefix("."), !name.contains("/"),
+              let file = Bundle.main.url(forResource: (name as NSString).deletingPathExtension, withExtension: ext),
+              let data = try? Data(contentsOf: file) else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        urlSchemeTask.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: nil))
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}

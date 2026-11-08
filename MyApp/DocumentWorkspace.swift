@@ -10,7 +10,7 @@ struct DocumentWorkspace: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !store.focusMode {
+            if !store.isDistractionFree {
             WorkspaceTabs(store: store)
             HStack(spacing: 9) {
                 Image(systemName: "folder").foregroundStyle(.tertiary)
@@ -96,30 +96,35 @@ struct DocumentWorkspace: View {
 
             HStack(spacing: 0) {
                 HSplitView {
-                    if session.mode != .preview || store.focusMode {
+                    if (session.mode != .preview || store.focusMode) && !store.readerMode {
                         MarkdownEditor(session: session, fontSize: store.focusMode ? store.fontSize + 1 : store.fontSize,
                                        showLineNumbers: lineNumbers, softWrap: softWrap,
                                        noteTitles: store.files.map(\.title), typewriter: store.focusMode)
                             .frame(minWidth: 220)
                     }
-                    if session.mode != .editor && !store.focusMode {
+                    if (session.mode != .editor && !store.focusMode) || store.readerMode {
                         MarkdownPreview(session: session) { store.followLink($0, from: session.id) }.frame(minWidth: 260)
                     }
                 }
-                if store.showInspector && !store.focusMode {
+                if store.showInspector && !store.isDistractionFree {
                     Divider().opacity(0.5)
                     DocumentInspector(store: store, session: session)
                         .frame(width: 220)
                 }
             }
-            if !store.focusMode { DocumentStatusBar(session: session) }
+            if !store.isDistractionFree { DocumentStatusBar(session: session) }
         }
         .background(Color(nsColor: .textBackgroundColor))
         .overlay(alignment: .topTrailing) {
-            if store.focusMode {
+            if store.isDistractionFree {
                 HStack(spacing: 10) {
-                    Text("\(session.words) words").monospacedDigit()
-                    Button("Exit Focus") { store.focusMode = false }.help("Exit focus mode (⌥⌘↩)")
+                    if store.focusMode {
+                        Text("\(session.words) words").monospacedDigit()
+                        Button("Exit Focus") { store.focusMode = false }.help("Exit focus mode (⌥⌘↩)")
+                    } else {
+                        Text("\(session.readingMinutes) min read").monospacedDigit()
+                        Button("Exit Reader") { store.readerMode = false }.help("Exit reader mode (⌥⌘R)")
+                    }
                 }
                 .font(.system(size: 11)).foregroundStyle(.tertiary).buttonStyle(.plain)
                 .padding(.horizontal, 12).padding(.vertical, 6)
