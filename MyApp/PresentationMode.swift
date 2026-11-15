@@ -32,6 +32,28 @@ final class PresentationState {
 
     func move(_ step: Int) { index = min(max(0, index + step), count - 1) }
 
+    /// The full-screen slide's web view, for scrolling slides taller than the screen.
+    @ObservationIgnored weak var slideWeb: WKWebView?
+
+    /// Scrolls the current slide by `lines` (negative is up).
+    func scroll(lines: Int) {
+        slideWeb?.evaluateJavaScript("window.scrollBy({top: \(lines * 60), behavior: 'smooth'}); void 0;", completionHandler: nil)
+    }
+
+    /// Space, Page Down, Return: scroll a screen if the slide continues below, otherwise go to the next slide.
+    /// Page Up does the same upward. A slide that fits the screen just changes slide.
+    func page(_ step: Int) {
+        guard let web = slideWeb else { move(step); return }
+        let script = step > 0
+            ? "(function(){var s=document.scrollingElement;if(s.scrollTop+innerHeight>=s.scrollHeight-4)return 1;"
+                + "s.scrollBy({top:innerHeight*0.85,behavior:'smooth'});return 0})()"
+            : "(function(){var s=document.scrollingElement;if(s.scrollTop<=4)return 1;"
+                + "s.scrollBy({top:-innerHeight*0.85,behavior:'smooth'});return 0})()"
+        web.evaluateJavaScript(script) { [weak self] result, _ in
+            if (result as? Int ?? 1) == 1 { self?.move(step) }
+        }
+    }
+
     private func renderAll() {
         var options = RenderOptions()
         options.theme = theme
@@ -44,11 +66,12 @@ final class PresentationState {
         if html.isEmpty { html = [Self.slideHTML(MarkdownRenderer.render("", direction: direction, options: options).html)] }
     }
 
-    /// Centers slide content and scales headings for a projector.
+    /// Centers short slides, lets long ones scroll from the top, and scales headings for a projector.
+    /// (`margin: auto` centers without clipping: content taller than the screen starts at the top and scrolls.)
     private static func slideHTML(_ html: String) -> String {
         html.replacingOccurrences(of: "</style>", with: """
-        html,body{height:100%;overflow:hidden}body{display:flex;align-items:center;justify-content:center;padding:7vh 9vw;box-sizing:border-box}
-        article{max-width:1200px;width:100%}h1{font-size:2.4em;margin-bottom:.5em}h2{font-size:1.7em;border:0}
+        html{height:100%}body{min-height:100%;margin:0;display:flex;padding:7vh 9vw;box-sizing:border-box}
+        article{max-width:1200px;width:100%;margin:auto}h1{font-size:2.4em;margin-bottom:.5em}h2{font-size:1.7em;border:0}
         pre{font-size:.75em}table{font-size:.85em}.copy-link{display:none}
         </style>
         """)
@@ -135,12 +158,15 @@ private struct SlideKeys: ViewModifier {
             .focused($focused)
             .focusEffectDisabled()
             .onAppear { focused = true }
-            .onKeyPress(keys: [.rightArrow, .leftArrow, .space, .pageDown, .pageUp, .home, .end, .return, .escape]) { press in
+            .onKeyPress(keys: [.rightArrow, .leftArrow, .upArrow, .downArrow, .space, .pageDown, .pageUp, .home, .end,
+                               .return, .escape]) { press in
                 switch press.key {
                 case .rightArrow: state.move(state.rightToLeft ? -1 : 1)
                 case .leftArrow: state.move(state.rightToLeft ? 1 : -1)
-                case .space, .pageDown, .return: state.move(1)
-                case .pageUp: state.move(-1)
+                case .downArrow: state.scroll(lines: 2)
+                case .upArrow: state.scroll(lines: -2)
+                case .space, .pageDown, .return: state.page(1)
+                case .pageUp: state.page(-1)
                 case .home: state.index = 0
                 case .end: state.index = state.count - 1
                 case .escape: close()
@@ -157,8 +183,9 @@ private struct SlideShowView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            SlideWebView(html: state.html[min(state.index, state.html.count - 1)], assets: state.assets)
-                .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { state.move(1) })
+            // A click advances (recognized on the web view itself, so scrolling still reaches the slide).
+            SlideWebView(html: state.html[min(state.index, state.html.count - 1)], assets: state.assets,
+                         onCreate: { state.slideWeb = $0 }, onClick: { state.move(1) })
             HStack(spacing: 14) {
                 Button { state.move(state.rightToLeft ? 1 : -1) } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel(state.rightToLeft ? Text("Next slide") : Text("Previous slide"))
@@ -262,6 +289,8 @@ private final class PassiveWebView: WKWebView {
 private struct SlideWebView: NSViewRepresentable {
     let html: String
     let assets: VaultAssetHandler
+    var onCreate: ((WKWebView) -> Void)?
+    var onClick: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -273,6 +302,11 @@ private struct SlideWebView: NSViewRepresentable {
         configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         let web = PassiveWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = context.coordinator
+        context.coordinator.onClick = onClick
+        if onClick != nil {
+            web.addGestureRecognizer(NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.clicked)))
+        }
+        onCreate?(web)
         return web
     }
 
@@ -284,6 +318,12 @@ private struct SlideWebView: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
         var html = ""
+        var onClick: (() -> Void)?
+        @objc func clicked() { onClick?() }
+        /// Every slide starts at its top (WebKit may otherwise restore an earlier scroll position).
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript("window.scrollTo(0, 0); void 0;", completionHandler: nil)
+        }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
             decisionHandler(navigationAction.request.url?.scheme == "about" ? .allow : .cancel)
