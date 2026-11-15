@@ -190,14 +190,14 @@ struct OnboardingView: View {
     }
 }
 
-/// The MarkVault lockup in the middle of the toolbar, without the glass capsule macOS 26 draws behind items.
+/// MarkVault between flourishes in the middle of the toolbar, without the glass capsule macOS 26 draws behind items.
 private struct BrandToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
         if #available(macOS 26, *) {
-            ToolbarItem(placement: .principal) { BrandLockup(size: UIScale.shared.scaled(13)) }
+            ToolbarItem(placement: .principal) { BrandTitle(size: UIScale.shared.scaled(15)) }
                 .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .principal) { BrandLockup(size: UIScale.shared.scaled(13)) }
+            ToolbarItem(placement: .principal) { BrandTitle(size: UIScale.shared.scaled(15)) }
         }
     }
 }

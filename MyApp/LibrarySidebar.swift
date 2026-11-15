@@ -49,56 +49,7 @@ struct LibrarySidebar: View {
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         SidebarCaption(title: "VAULTS")
-                        ForEach(store.vaults) { vault in
-                            Button { Task { await store.activate(vault) } } label: {
-                                HStack(spacing: 9) {
-                                    Image(systemName: vault.isGuide ? "book.closed" : "externaldrive")
-                                        .foregroundStyle(VaultStyle.accent)
-                                    Text(vault.name).lineLimit(1)
-                                    Spacer()
-                                    if store.activeVault == vault {
-                                        Circle().fill(VaultStyle.accent).frame(width: 5, height: 5)
-                                    }
-                                }.font(.system(size: UIScale.shared.scaled(12), weight: .medium)).padding(.horizontal, 11)
-                                .padding(.vertical, 7)
-                            }.buttonStyle(.plain)
-                        }
-                        if !store.folders.isEmpty {
-                            OutlineGroup(store.folders, children: \.children) { folder in
-                                Button {
-                                    store.folderFilter = folder.path
-                                    store.tagFilter = nil
-                                    store.section = .all
-                                } label: {
-                                    Label(folder.name, systemImage: "folder")
-                                        .font(.system(size: UIScale.shared.scaled(12)))
-                                        .foregroundStyle(store.folderFilter == folder.path ? VaultStyle.accent : .secondary)
-                                }.buttonStyle(.plain)
-                                .dropDestination(for: URL.self) { urls, _ in
-                                    guard let root = store.activeVault?.url else { return false }
-                                    for url in urls { store.move(url, to: root.appendingPathComponent(folder.path), root: root) }
-                                    return !urls.isEmpty
-                                }
-                                .contextMenu {
-                                    Button("New Note Here…") { store.promptForNote(in: folder.path) }
-                                    Button("New Subfolder…") { store.newFolder(in: folder.path) }
-                                    Divider()
-                                    Menu("Export Folder") {
-                                        ForEach(LibraryStore.ExportFormat.allCases) { format in
-                                            Button(format.title + "…") { store.exportFolder(folder.path, as: format) }
-                                        }
-                                    }
-                                    Button("Rename…") { store.renameFolder(folder.path) }
-                                    Button("Reveal in Finder") {
-                                        if let root = store.activeVault?.url {
-                                            NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(folder.path)])
-                                        }
-                                    }
-                                    Divider()
-                                    Button("Move to Trash…", role: .destructive) { store.trashFolder(folder.path) }
-                                }
-                            }.padding(.leading, 18)
-                        }
+                        VaultList(store: store)
                         HStack(spacing: 0) {
                             Button { store.newFolder() } label: {
                                 Label("New folder", systemImage: "folder.badge.plus").font(.system(size: UIScale.shared.scaled(12)))

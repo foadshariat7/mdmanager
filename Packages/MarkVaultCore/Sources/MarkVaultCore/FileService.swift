@@ -18,9 +18,23 @@ public actor FileService {
 
     /// Throws `VaultError.outsideVault` unless `url`, with symlinks resolved, is strictly inside `root`.
     public func validate(_ url: URL, root: URL) throws {
-        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
-        guard resolved.hasPrefix(resolvedRoot + "/") else { throw VaultError.outsideVault }
+        guard Self.canonicalPath(url).hasPrefix(Self.canonicalPath(root) + "/") else { throw VaultError.outsideVault }
+    }
+
+    /// The path with symlinks resolved, also for items that do not exist yet: the deepest existing folder is
+    /// resolved and the rest appended. (Resolving a missing path directly keeps prefixes such as `/private`
+    /// that an existing path loses, so the two would not compare equal.)
+    static func canonicalPath(_ url: URL) -> String {
+        var existing = url.standardizedFileURL
+        var tail: [String] = []
+        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+            tail.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        var resolved = existing.resolvingSymlinksInPath().standardizedFileURL
+        for component in tail { resolved.appendPathComponent(component) }
+        let path = resolved.path
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 
     /// Every `.md` and `.markdown` file under `root`, sorted by title; skips hidden files, packages, and symlinks. Supports cancellation.
@@ -96,8 +110,7 @@ public actor FileService {
 
     /// Validates a directory that may be the vault root itself.
     private func validateDirectory(_ directory: URL, root: URL) throws {
-        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedRoot = Self.canonicalPath(root), resolved = Self.canonicalPath(directory)
         guard resolved == resolvedRoot || resolved.hasPrefix(resolvedRoot + "/") else { throw VaultError.outsideVault }
     }
 

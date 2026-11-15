@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "": {},
     " ": {},
     "#": {},
     "%@ shortcut": {
@@ -1628,6 +1629,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "פתק יכול לקבוע יעד משלו עם goal: 1000 במטא־נתונים שלו. ימים שבהם מושג היעד היומי מאריכים את הרצף שלך."
+          }
+        }
+      }
+    },
+    "A note in this vault could not be saved, so the folder was not moved.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ ملاحظة في هذه الخزنة، لذا لم يُنقل المجلد."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یکی از یادداشت‌های این گنجینه ذخیره نشد، پس پوشه جابه‌جا نشد."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה לשמור פתק בכספת הזו, ולכן התיקייה לא הועברה."
+          }
+        }
+      }
+    },
+    "A note in this vault could not be saved, so the vault was kept.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حفظ ملاحظة في هذه الخزنة، لذا بقيت الخزنة في القائمة."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یکی از یادداشت‌های این گنجینه ذخیره نشد، پس گنجینه در فهرست ماند."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה לשמור פתק בכספת הזו, ולכן הכספת נשארה ברשימה."
           }
         }
       }
@@ -3502,6 +3547,112 @@
         }
       }
     },
+    "Copied %lld notes to “%@”": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نسخ الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copied 1 note to “%2$@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copied %1$lld notes to “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "fa": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld یادداشت در «%2$@» کپی شد"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld یادداشت در «%2$@» کپی شد"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פתק אחד הועתק אל ״%2$@״"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld פתקים הועתקו אל ״%2$@״"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld פתקים הועתקו אל ״%2$@״"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Copied as %@": {
       "localizations": {
         "ar": {
@@ -4576,6 +4727,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "סיום"
+          }
+        }
+      }
+    },
+    "Drop notes here to move them into this vault. Hold ⌘ to copy instead.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أفلت الملاحظات هنا لنقلها إلى هذه الخزنة. اضغط ⌘ مطولًا لنسخها بدلًا من ذلك."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یادداشت‌ها را اینجا رها کنید تا به این گنجینه منتقل شوند. برای کپی، ⌘ را نگه دارید."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שחררו פתקים כאן כדי להעביר אותם לכספת הזו. החזיקו ⌘ כדי להעתיק במקום."
           }
         }
       }
@@ -6204,6 +6377,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "כותרת 3"
+          }
+        }
+      }
+    },
+    "Hide folders": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء المجلدات"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پنهان کردن پوشه‌ها"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסתרת תיקיות"
+          }
+        }
+      }
+    },
+    "Hide subfolders": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء المجلدات الفرعية"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پنهان کردن زیرپوشه‌ها"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסתרת תיקיות משנה"
           }
         }
       }
@@ -8100,6 +8317,28 @@
         }
       }
     },
+    "Move Folder to Trash…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل المجلد إلى سلة المهملات…"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتقال پوشه به سطل زباله…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברת התיקייה לפח…"
+          }
+        }
+      }
+    },
     "Move note to folder": {
       "localizations": {
         "ar": {
@@ -8118,6 +8357,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "העברת פתק לתיקיה"
+          }
+        }
+      }
+    },
+    "Move the folder “%@” to the Trash?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد نقل المجلد «%@» إلى سلة المهملات؟"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پوشهٔ «%@» به سطل زباله منتقل شود؟"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להעביר את התיקייה ״%@״ לפח?"
           }
         }
       }
@@ -8206,6 +8467,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "להעביר את “%@” לפח?"
+          }
+        }
+      }
+    },
+    "Moved %lld notes to “%@”": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم نقل الملاحظات (%1$lld) إلى «%2$@»"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved 1 note to “%2$@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved %1$lld notes to “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "fa": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld یادداشت به «%2$@» منتقل شد"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld یادداشت به «%2$@» منتقل شد"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פתק אחד הועבר אל ״%2$@״"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld פתקים הועברו אל ״%2$@״"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld פתקים הועברו אל ״%2$@״"
+                }
+              }
+            }
           }
         }
       }
@@ -10960,6 +11327,28 @@
         }
       }
     },
+    "Remove from List": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة من القائمة"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف از فهرست"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרה מהרשימה"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "ar": {
@@ -12236,6 +12625,28 @@
         }
       }
     },
+    "Show Getting Started Vault": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار خزنة «البدء»"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش گنجینهٔ «شروع کار»"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגת כספת ״תחילת העבודה״"
+          }
+        }
+      }
+    },
     "Show editor": {
       "localizations": {
         "ar": {
@@ -12254,6 +12665,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "הצגת העורך"
+          }
+        }
+      }
+    },
+    "Show folders": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار المجلدات"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش پوشه‌ها"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגת תיקיות"
           }
         }
       }
@@ -12320,6 +12753,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "הצגת התצוגה המקדימה"
+          }
+        }
+      }
+    },
+    "Show subfolders": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار المجلدات الفرعية"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش زیرپوشه‌ها"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגת תיקיות משנה"
           }
         }
       }
@@ -13336,6 +13791,28 @@
         }
       }
     },
+    "The folder could not be moved to the Trash. You can still remove the vault from the list.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر نقل المجلد إلى سلة المهملات. لا يزال بإمكانك إزالة الخزنة من القائمة."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پوشه به سطل زباله منتقل نشد. همچنان می‌توانید گنجینه را از فهرست حذف کنید."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה להעביר את התיקייה לפח. עדיין אפשר להסיר את הכספת מהרשימה."
+          }
+        }
+      }
+    },
     "The folder is empty.": {
       "localizations": {
         "ar": {
@@ -13420,6 +13897,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "הכספת הפתוחה"
+          }
+        }
+      }
+    },
+    "The whole folder goes to the Trash: %lld notes and every other file in it. You can put it back from the Trash in Finder.": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "سينتقل المجلد كله إلى سلة المهملات: الملاحظات (%lld) وكل ملف آخر فيه. يمكنك إعادته من سلة المهملات في Finder."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The whole folder goes to the Trash: 1 note and every other file in it. You can put it back from the Trash in Finder."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The whole folder goes to the Trash: %lld notes and every other file in it. You can put it back from the Trash in Finder."
+                }
+              }
+            }
+          }
+        },
+        "fa": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "کل پوشه به سطل زباله می‌رود: %lld یادداشت و همهٔ فایل‌های دیگرِ آن. می‌توانید آن را از سطل زباله در Finder برگردانید."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "کل پوشه به سطل زباله می‌رود: %lld یادداشت و همهٔ فایل‌های دیگرِ آن. می‌توانید آن را از سطل زباله در Finder برگردانید."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "כל התיקייה תעבור לפח: פתק אחד וכל קובץ אחר בה. אפשר להחזיר אותה מהפח ב־Finder."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "כל התיקייה תעבור לפח: %lld פתקים וכל קובץ אחר בה. אפשר להחזיר אותה מהפח ב־Finder."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "כל התיקייה תעבור לפח: %lld פתקים וכל קובץ אחר בה. אפשר להחזיר אותה מהפח ב־Finder."
+                }
+              }
+            }
           }
         }
       }
@@ -15314,6 +15897,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "יש לפתור קודם את השינויים ב„%@”. מה שנקלט לא נשמר."
+          }
+        }
+      }
+    },
+    "“%@” is a system or home folder, so it can’t be moved to the Trash. Use Remove from List instead.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» مجلد نظام أو مجلد منزلي، لذا لا يمكن نقله إلى سلة المهملات. استخدم «إزالة من القائمة» بدلًا من ذلك."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» یک پوشهٔ سیستمی یا پوشهٔ خانگی است و نمی‌توان آن را به سطل زباله برد. به‌جای آن از «حذف از فهرست» استفاده کنید."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״%@״ היא תיקיית מערכת או תיקיית בית, ולכן אי אפשר להעביר אותה לפח. השתמשו ב״הסרה מהרשימה״ במקום."
+          }
+        }
+      }
+    },
+    "“%@” is a whole disk, so it can’t be moved to the Trash. Use Remove from List instead.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» قرص كامل، لذا لا يمكن نقله إلى سلة المهملات. استخدم «إزالة من القائمة» بدلًا من ذلك."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» یک دیسک کامل است و نمی‌توان آن را به سطل زباله برد. به‌جای آن از «حذف از فهرست» استفاده کنید."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״%@״ הוא דיסק שלם, ולכן אי אפשר להעביר אותו לפח. השתמשו ב״הסרה מהרשימה״ במקום."
+          }
+        }
+      }
+    },
+    "“%@” moved to the Trash": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نُقل «%@» إلى سلة المهملات"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» به سطل زباله منتقل شد"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״%@״ הועבר לפח"
+          }
+        }
+      }
+    },
+    "“%@” removed from the list. Its files were not changed.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُزيلت «%@» من القائمة. لم تتغيّر ملفاتها."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» از فهرست حذف شد. فایل‌هایش تغییری نکردند."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״%@״ הוסרה מהרשימה. הקבצים שלה לא השתנו."
           }
         }
       }

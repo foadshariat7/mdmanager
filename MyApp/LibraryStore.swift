@@ -90,6 +90,8 @@ final class LibraryStore {
         }
     }
     var favorites: Set<String> = []
+    /// Folder trees of vaults other than the open one, keyed by vault folder (loaded when expanded).
+    var otherVaultFolders: [URL: [FolderNode]] = [:]
     var recent: Set<String> = []
     var tagsByFile: [URL: [String]] = [:]
     var taskFiles: Set<URL> = []

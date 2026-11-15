@@ -33,10 +33,11 @@ extension LibraryStore {
                     _ = try await fileService.create(name, text: text, in: guide)
                 }
             }
-            vaults = [VaultLocation(url: guide, name: "Getting Started", isGuide: true)]
+            let showGuide = !UserDefaults.standard.bool(forKey: Self.hideGuideKey)
+            vaults = showGuide ? [VaultLocation(url: guide, name: "Getting Started", isGuide: true)] : []
             vaults += try restoreSavedVaults()
             let last = UserDefaults.standard.string(forKey: "lastVault")
-            let vault = vaults.first { $0.url.path == last } ?? vaults[0]
+            guard let vault = vaults.first(where: { $0.url.path == last }) ?? vaults.first else { return }
             await activate(vault)
             await restoreTabs()
             let lastNote = UserDefaults.standard.string(forKey: "lastNote")

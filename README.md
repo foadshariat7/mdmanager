@@ -16,7 +16,9 @@ Release builds, signing, and notarization: see `scripts/release.sh` and [docs/RE
 
 ## Features
 
-**Library** — open folders as vaults; nested folder tree with drag-and-drop; create, rename, duplicate, move,
+**Library** — open folders as vaults, each with its folders nested beneath it in alphabetical order; remove a vault
+from the list or move its whole folder to the Trash (system and home folders are protected); drag notes between
+vaults and folders (drop to move, hold ⌘ to copy; local images come along); create, rename, duplicate, move,
 Trash with Undo, Reveal in Finder; tags (inline `#tags` and front matter), colour labels (mirrored as Finder tags),
 favorites, recent notes, smart collections (saved searches); sort by name, date, size, or a custom order;
 list, grid, and outline layouts.

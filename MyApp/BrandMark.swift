@@ -107,3 +107,88 @@ enum BrandPalette {
             : NSColor(red: 0.20, green: 0.42, blue: 0.32, alpha: 1)
     })
 }
+
+/// A calligraphic flourish for one side of the title: a small diamond by the name, a line that sweeps outward
+/// with a leaf on it, and a curl at the far end. Drawn for the right-hand side; mirror it for the left.
+struct BrandFlourish: View {
+    var height: CGFloat = 12
+
+    var body: some View {
+        let width = height * 5.2
+        ZStack {
+            FlourishSwash().stroke(BrandPalette.text.opacity(0.85),
+                                   style: StrokeStyle(lineWidth: max(0.75, height / 14), lineCap: .round, lineJoin: .round))
+            FlourishOrnaments().fill(BrandPalette.text.opacity(0.9))
+        }
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The stroked part: a gentle S-curve from the name outward that winds into an open spiral.
+private struct FlourishSwash: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, midY = rect.midY
+        var path = Path()
+        let end = CGPoint(x: rect.minX + w * 0.78, y: midY + h * 0.06)
+        path.move(to: CGPoint(x: rect.minX + w * 0.15, y: midY))
+        path.addCurve(to: end,
+                      control1: CGPoint(x: rect.minX + w * 0.36, y: midY - h * 0.36),
+                      control2: CGPoint(x: rect.minX + w * 0.56, y: midY + h * 0.40))
+        // Open spiral: continue rightward from the bottom of a circle, then wind up, back, and in.
+        let startRadius = h * 0.36
+        let center = CGPoint(x: end.x, y: end.y - startRadius)
+        let steps = 40
+        for step in 1...steps {
+            let t = Double(step) / Double(steps)
+            let angle = Double.pi / 2 - t * Double.pi * 1.55
+            let radius = startRadius * (1 - 0.62 * t)
+            path.addLine(to: CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle)))
+        }
+        return path
+    }
+}
+
+/// The filled parts: a diamond next to the name and two leaves on the curve, one above and one below.
+private struct FlourishOrnaments: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, midY = rect.midY
+        var path = Path()
+        // Diamond.
+        let dx = rect.minX + w * 0.065, half = h * 0.19
+        path.move(to: CGPoint(x: dx - half, y: midY))
+        path.addLine(to: CGPoint(x: dx, y: midY - half * 1.15))
+        path.addLine(to: CGPoint(x: dx + half, y: midY))
+        path.addLine(to: CGPoint(x: dx, y: midY + half * 1.15))
+        path.closeSubpath()
+        func leaf(from base: CGPoint, to tip: CGPoint, bulge: CGFloat) {
+            let mid = CGPoint(x: (base.x + tip.x) / 2, y: (base.y + tip.y) / 2)
+            let dx = tip.x - base.x, dy = tip.y - base.y
+            let length = max(0.001, (dx * dx + dy * dy).squareRoot())
+            let normal = CGPoint(x: -dy / length * bulge, y: dx / length * bulge)
+            path.move(to: base)
+            path.addQuadCurve(to: tip, control: CGPoint(x: mid.x + normal.x, y: mid.y + normal.y))
+            path.addQuadCurve(to: base, control: CGPoint(x: mid.x - normal.x, y: mid.y - normal.y))
+        }
+        leaf(from: CGPoint(x: rect.minX + w * 0.33, y: midY - h * 0.15),
+             to: CGPoint(x: rect.minX + w * 0.43, y: midY - h * 0.50), bulge: h * 0.15)
+        leaf(from: CGPoint(x: rect.minX + w * 0.57, y: midY + h * 0.14),
+             to: CGPoint(x: rect.minX + w * 0.65, y: midY + h * 0.44), bulge: h * 0.12)
+        return path
+    }
+}
+
+/// The window title: MarkVault between two mirrored flourishes.
+struct BrandTitle: View {
+    var size: CGFloat = 14
+
+    var body: some View {
+        HStack(spacing: size * 0.45) {
+            BrandFlourish(height: size * 0.95).scaleEffect(x: -1, y: 1)
+            BrandWordmark(size: size)
+            BrandFlourish(height: size * 0.95)
+        }
+        .environment(\.layoutDirection, .leftToRight)  // the ornament reads the same in every language
+        .accessibilityElement(children: .combine)
+    }
+}

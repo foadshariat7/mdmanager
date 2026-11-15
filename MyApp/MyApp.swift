@@ -165,6 +165,7 @@ struct MarkVaultApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") { store.showShortcuts = true }.keyboardShortcut("/")
+                Button("Show Getting Started Vault") { store.showGuideVault() }.disabled(!store.isGuideHidden)
             }
         }
         MenuBarExtra("Quick Capture", systemImage: "tray.and.arrow.down") {
