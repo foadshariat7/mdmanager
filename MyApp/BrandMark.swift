@@ -1,28 +1,26 @@
 import SwiftUI
 
-/// MarkVault's emblem: a sheet of notes on a green tile, with a highlighted heading line and a folded corner.
-/// Drawn as vector shapes (matching the app icon) so it stays crisp at any size and in light or dark mode.
+/// MarkVault's emblem: a sheet of notes with a highlighted heading line and a folded corner, standing on its own
+/// (the app icon puts the same page on a green tile). Vector-drawn, so it stays crisp at any size; a fine green
+/// outline keeps the ivory page visible on light backgrounds too.
 struct BrandEmblem: View {
     var size: CGFloat = 18
 
     var body: some View {
-        let page = CGSize(width: size * 0.46, height: size * 0.6)
+        let page = CGSize(width: size * 0.74, height: size)
+        let fold = page.width * 0.3
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .fill(LinearGradient(colors: [BrandPalette.light, BrandPalette.deep], startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .strokeBorder(.white.opacity(0.18), lineWidth: max(0.5, size / 40))
-            NotePage(fold: page.width * 0.3)
-                .fill(Color(red: 0.99, green: 0.98, blue: 0.95))
-                .frame(width: page.width, height: page.height)
-                .shadow(color: .black.opacity(0.25), radius: size / 30, y: size / 40)
-            NoteFold(fold: page.width * 0.3)
-                .fill(Color(red: 0.84, green: 0.88, blue: 0.85))
-                .frame(width: page.width, height: page.height)
+            NotePage(fold: fold)
+                .fill(LinearGradient(colors: [Color(red: 1, green: 1, blue: 0.985), Color(red: 0.95, green: 0.94, blue: 0.9)],
+                                     startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.28), radius: size / 22, y: size / 30)
+            NotePage(fold: fold)
+                .stroke(BrandPalette.deep.opacity(0.35), lineWidth: max(0.5, size / 48))
+            NoteFold(fold: fold)
+                .fill(Color(red: 0.82, green: 0.87, blue: 0.84))
             NoteLines(size: page)
-                .frame(width: page.width, height: page.height)
         }
-        .frame(width: size, height: size)
+        .frame(width: page.width, height: page.height)
         .accessibilityHidden(true)
     }
 }
