@@ -1,4 +1,4 @@
-// Renders MarkVault's app icon (all macOS sizes) from vector paths that match the in-app emblem (BrandMark.swift).
+// Renders MarkVault's app icon (all macOS sizes): a note page on a green tile, matching BrandEmblem in BrandMark.swift.
 // Usage: swiftc -o /tmp/make-icon scripts/make-icon.swift && /tmp/make-icon MyApp/Assets.xcassets/AppIcon.appiconset
 import AppKit
 
@@ -19,94 +19,71 @@ func drawIcon(size: Int) -> NSBitmapImageRep {
     func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
     func gradient(_ colors: [CGColor]) -> CGGradient { CGGradient(colorsSpace: space, colors: colors as CFArray, locations: nil)! }
 
-    // Tile: warm paper, with Apple's standard soft drop shadow.
+    // Tile: MarkVault green, lighter at the top, with Apple's standard soft drop shadow.
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
     let tilePath = CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)
     cg.saveGState()
     // Shadow offsets ignore the flipped transform: negative height falls downward.
     cg.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: color(0, 0, 0, 0.30))
-    cg.addPath(tilePath); cg.setFillColor(color(0.97, 0.95, 0.90)); cg.fillPath()
+    cg.addPath(tilePath); cg.setFillColor(color(0.22, 0.45, 0.34)); cg.fillPath()
     cg.restoreGState()
     cg.saveGState()
     cg.addPath(tilePath); cg.clip()
-    cg.drawLinearGradient(gradient([color(0.995, 0.985, 0.955), color(0.925, 0.900, 0.840)]),
+    cg.drawLinearGradient(gradient([color(0.45, 0.69, 0.56), color(0.27, 0.51, 0.40), color(0.15, 0.34, 0.26)]),
                           start: CGPoint(x: 512, y: 100), end: CGPoint(x: 512, y: 924), options: [])
+    cg.drawRadialGradient(gradient([color(1, 1, 1, 0.16), color(1, 1, 1, 0)]),
+                          startCenter: CGPoint(x: 420, y: 160), startRadius: 0,
+                          endCenter: CGPoint(x: 420, y: 160), endRadius: 520, options: [])
+    cg.restoreGState()
+    cg.saveGState()
+    cg.addPath(tilePath); cg.setStrokeColor(color(1, 1, 1, 0.20)); cg.setLineWidth(6); cg.strokePath()
     cg.restoreGState()
 
-    // Door geometry (same proportions as the in-app emblem: width = 0.8 × height).
-    let door = CGRect(x: 512 - 232, y: 214, width: 464, height: 580)
-    func doorPath(_ rect: CGRect) -> CGMutablePath {
-        let path = CGMutablePath()
-        let radius = rect.width / 2, corner = rect.width * 0.16
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + radius))
-        path.addArc(center: CGPoint(x: rect.midX, y: rect.minY + radius), radius: radius,
-                    startAngle: .pi, endAngle: 0, clockwise: false)
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - corner))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX - corner, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + corner, y: rect.maxY))
-        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - corner), control: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
+    // Page: ivory sheet with a folded top-right corner.
+    let page = CGRect(x: 512 - 190, y: 232, width: 380, height: 520)
+    let fold: CGFloat = 116, radius: CGFloat = 40
+    let pagePath = CGMutablePath()
+    pagePath.move(to: CGPoint(x: page.minX + radius, y: page.minY))
+    pagePath.addLine(to: CGPoint(x: page.maxX - fold, y: page.minY))
+    pagePath.addLine(to: CGPoint(x: page.maxX, y: page.minY + fold))
+    pagePath.addLine(to: CGPoint(x: page.maxX, y: page.maxY - radius))
+    pagePath.addQuadCurve(to: CGPoint(x: page.maxX - radius, y: page.maxY), control: CGPoint(x: page.maxX, y: page.maxY))
+    pagePath.addLine(to: CGPoint(x: page.minX + radius, y: page.maxY))
+    pagePath.addQuadCurve(to: CGPoint(x: page.minX, y: page.maxY - radius), control: CGPoint(x: page.minX, y: page.maxY))
+    pagePath.addLine(to: CGPoint(x: page.minX, y: page.minY + radius))
+    pagePath.addQuadCurve(to: CGPoint(x: page.minX + radius, y: page.minY), control: CGPoint(x: page.minX, y: page.minY))
+    pagePath.closeSubpath()
+    cg.saveGState()
+    cg.setShadow(offset: CGSize(width: 0, height: -14), blur: 30, color: color(0.03, 0.14, 0.09, 0.40))
+    cg.addPath(pagePath); cg.setFillColor(color(0.99, 0.98, 0.95)); cg.fillPath()
+    cg.restoreGState()
+    cg.saveGState()
+    cg.addPath(pagePath); cg.clip()
+    cg.drawLinearGradient(gradient([color(1, 1, 0.985), color(0.96, 0.95, 0.91)]),
+                          start: CGPoint(x: 512, y: page.minY), end: CGPoint(x: 512, y: page.maxY), options: [])
+    cg.restoreGState()
+    // Folded flap, slightly shaded so it reads as paper turned over.
+    let flap = CGMutablePath()
+    flap.move(to: CGPoint(x: page.maxX - fold, y: page.minY))
+    flap.addLine(to: CGPoint(x: page.maxX - fold, y: page.minY + fold - 18))
+    flap.addQuadCurve(to: CGPoint(x: page.maxX, y: page.minY + fold), control: CGPoint(x: page.maxX - fold, y: page.minY + fold))
+    flap.closeSubpath()
+    cg.saveGState()
+    cg.setShadow(offset: CGSize(width: -4, height: 6), blur: 10, color: color(0, 0, 0, 0.16))
+    cg.addPath(flap); cg.setFillColor(color(0.83, 0.88, 0.85)); cg.fillPath()
+    cg.restoreGState()
+
+    // Lines: a bold green heading, then lighter body lines of varied length.
+    func pill(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ fill: CGColor) {
+        cg.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: width, height: height),
+                          cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
+        cg.setFillColor(fill); cg.fillPath()
     }
-    func keyholePath(_ rect: CGRect) -> CGMutablePath {
-        let path = CGMutablePath()
-        let holeRadius = rect.width * 0.15
-        let center = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.46)
-        let tip = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.80)
-        let spread = 38.0
-        var points: [CGPoint] = []
-        for step in 0...96 {
-            let radians = ((90 - spread) - Double(step) * (360 - 2 * spread) / 96) * .pi / 180
-            points.append(CGPoint(x: center.x + holeRadius * cos(radians), y: center.y + holeRadius * sin(radians)))
-        }
-        points.append(tip)
-        path.addLines(between: points)
-        path.closeSubpath()
-        return path
+    let left = page.minX + 62
+    pill(left, page.minY + 150, 128, 46, color(0.17, 0.38, 0.29))
+    for (index, width) in [254.0, 222, 254, 156].enumerated() {
+        pill(left, page.minY + 246 + CGFloat(index) * 66, CGFloat(width), 30, color(0.47, 0.66, 0.56, 0.85))
     }
-
-    // Door: green gradient with a grounded shadow on the paper.
-    cg.saveGState()
-    cg.setShadow(offset: CGSize(width: 0, height: -16), blur: 34, color: color(0.10, 0.25, 0.18, 0.35))
-    cg.addPath(doorPath(door)); cg.setFillColor(color(0.20, 0.42, 0.32)); cg.fillPath()
-    cg.restoreGState()
-    cg.saveGState()
-    cg.addPath(doorPath(door)); cg.clip()
-    cg.drawLinearGradient(gradient([color(0.45, 0.69, 0.56), color(0.25, 0.49, 0.38), color(0.14, 0.33, 0.25)]),
-                          start: CGPoint(x: 512, y: door.minY), end: CGPoint(x: 512, y: door.maxY), options: [])
-    // Soft sheen across the top of the arch.
-    cg.drawRadialGradient(gradient([color(1, 1, 1, 0.22), color(1, 1, 1, 0)]),
-                          startCenter: CGPoint(x: 470, y: door.minY + 70), startRadius: 0,
-                          endCenter: CGPoint(x: 470, y: door.minY + 70), endRadius: 260, options: [])
-    cg.restoreGState()
-
-    // Inner frame: a fine inset line, like the edge of a heavy door.
-    let inset = door.insetBy(dx: 30, dy: 30)
-    cg.saveGState()
-    cg.addPath(doorPath(CGRect(x: inset.minX, y: inset.minY, width: inset.width, height: inset.height + 30 - 8)))
-    cg.setStrokeColor(color(1, 1, 1, 0.20)); cg.setLineWidth(5); cg.strokePath()
-    cg.restoreGState()
-    // Outer edge highlight.
-    cg.saveGState()
-    cg.addPath(doorPath(door)); cg.setStrokeColor(color(1, 1, 1, 0.28)); cg.setLineWidth(3); cg.strokePath()
-    cg.restoreGState()
-
-    // Keyhole: deep green opening, darker at the top, with a faint glow rising from inside.
-    let hole = keyholePath(door)
-    cg.saveGState()
-    cg.addPath(hole); cg.clip()
-    cg.drawLinearGradient(gradient([color(0.04, 0.12, 0.09), color(0.08, 0.22, 0.16)]),
-                          start: CGPoint(x: 512, y: door.minY + door.height * 0.36),
-                          end: CGPoint(x: 512, y: door.minY + door.height * 0.80),
-                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-    cg.drawRadialGradient(gradient([color(0.55, 0.85, 0.68, 0.35), color(0.55, 0.85, 0.68, 0)]),
-                          startCenter: CGPoint(x: 512, y: door.minY + door.height * 0.70), startRadius: 0,
-                          endCenter: CGPoint(x: 512, y: door.minY + door.height * 0.70), endRadius: 120, options: [])
-    cg.restoreGState()
-    // Lit lower lip of the keyhole, so it reads as cut into the door.
-    cg.saveGState()
-    cg.addPath(hole); cg.setStrokeColor(color(1, 1, 1, 0.16)); cg.setLineWidth(4); cg.strokePath()
-    cg.restoreGState()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep

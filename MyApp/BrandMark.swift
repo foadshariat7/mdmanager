@@ -1,58 +1,80 @@
 import SwiftUI
 
-/// MarkVault's emblem: an arched vault door with a keyhole cut through it. The keyhole's tapered stem doubles as
-/// Markdown's ↓ arrow. Drawn as vector paths so it stays crisp at any size and in light or dark mode.
+/// MarkVault's emblem: a sheet of notes on a green tile, with a highlighted heading line and a folded corner.
+/// Drawn as vector shapes (matching the app icon) so it stays crisp at any size and in light or dark mode.
 struct BrandEmblem: View {
     var size: CGFloat = 18
 
     var body: some View {
+        let page = CGSize(width: size * 0.46, height: size * 0.6)
         ZStack {
-            VaultDoor()
-                .fill(
-                    LinearGradient(colors: [BrandPalette.light, BrandPalette.deep], startPoint: .top, endPoint: .bottom),
-                    style: FillStyle(eoFill: true)
-                )
-            VaultDoor()
-                .stroke(.white.opacity(0.22), lineWidth: max(0.5, size / 36))
-                .blendMode(.plusLighter)
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(LinearGradient(colors: [BrandPalette.light, BrandPalette.deep], startPoint: .top, endPoint: .bottom))
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .strokeBorder(.white.opacity(0.18), lineWidth: max(0.5, size / 40))
+            NotePage(fold: page.width * 0.3)
+                .fill(Color(red: 0.99, green: 0.98, blue: 0.95))
+                .frame(width: page.width, height: page.height)
+                .shadow(color: .black.opacity(0.25), radius: size / 30, y: size / 40)
+            NoteFold(fold: page.width * 0.3)
+                .fill(Color(red: 0.84, green: 0.88, blue: 0.85))
+                .frame(width: page.width, height: page.height)
+            NoteLines(size: page)
+                .frame(width: page.width, height: page.height)
         }
-        .frame(width: size * 0.8, height: size)
-        .shadow(color: BrandPalette.deep.opacity(0.35), radius: size / 14, y: size / 28)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
 
-/// The emblem's outline: a round-topped door with an even-odd keyhole (circle plus tapered stem).
-private struct VaultDoor: Shape {
+/// A page with its top-right corner folded down.
+private struct NotePage: Shape {
+    let fold: CGFloat
     func path(in rect: CGRect) -> Path {
+        let radius = rect.width * 0.12
         var path = Path()
-        let width = rect.width, height = rect.height
-        let radius = width / 2
-        // Door: straight sides, semicircular top, softly rounded base corners.
-        let corner = width * 0.16
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + radius))
-        path.addArc(center: CGPoint(x: rect.midX, y: rect.minY + radius), radius: radius,
-                    startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - corner))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX - corner, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + corner, y: rect.maxY))
-        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - corner), control: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        // Keyhole: one outline, a circle flowing into a stem that narrows to a point, like a down arrow.
-        let holeRadius = width * 0.15
-        let center = CGPoint(x: rect.midX, y: rect.minY + height * 0.46)
-        let tip = CGPoint(x: rect.midX, y: rect.minY + height * 0.80)
-        let spread = 38.0  // degrees either side of straight down where the stem leaves the circle
-        var keyhole: [CGPoint] = []
-        for step in 0...48 {
-            let degrees = (90 - spread) - Double(step) * (360 - 2 * spread) / 48
-            let radians = degrees * .pi / 180
-            keyhole.append(CGPoint(x: center.x + holeRadius * cos(radians), y: center.y + holeRadius * sin(radians)))
-        }
-        keyhole.append(tip)
-        path.addLines(keyhole)
+        path.move(to: CGPoint(x: rect.minX + radius, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + fold))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - radius))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX - radius, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - radius), control: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + radius))
+        path.addQuadCurve(to: CGPoint(x: rect.minX + radius, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY))
         path.closeSubpath()
         return path
+    }
+}
+
+/// The folded-over corner flap.
+private struct NoteFold: Shape {
+    let fold: CGFloat
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.minY + fold * 0.85))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + fold),
+                          control: CGPoint(x: rect.maxX - fold, y: rect.minY + fold))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Text lines on the page: a bold green heading, then lighter body lines of varied length.
+private struct NoteLines: View {
+    let size: CGSize
+    var body: some View {
+        let inset = size.width * 0.17, line = size.height * 0.07
+        VStack(alignment: .leading, spacing: line * 1.25) {
+            Capsule().fill(BrandPalette.deep).frame(width: size.width * 0.36, height: line * 1.35)
+                .padding(.bottom, line * 0.4)
+            ForEach([0.66, 0.58, 0.42], id: \.self) { fraction in
+                Capsule().fill(BrandPalette.light.opacity(0.75)).frame(width: size.width * fraction, height: line)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, inset).padding(.top, size.height * 0.24)
     }
 }
 
@@ -73,26 +95,48 @@ struct BrandWordmark: View {
     }
 }
 
-/// Emblem and wordmark together, for the window toolbar and the library header.
-struct BrandLockup: View {
-    var size: CGFloat = 14
-    var tagline: LocalizedStringKey?
+/// The library header: a crest with the note emblem framed by flourishes above, the wordmark in the middle, and
+/// the tagline over a downward-curling flourish below.
+struct BrandCrest: View {
+    var size: CGFloat = 22
+    var tagline: LocalizedStringKey
 
     var body: some View {
-        HStack(spacing: size * 0.5) {
-            BrandEmblem(size: size * (tagline == nil ? 1.25 : 2.0))
-            VStack(alignment: .leading, spacing: size * 0.12) {
-                BrandWordmark(size: size)
-                if let tagline {
-                    Text(tagline)
-                        .font(.system(size: size * 0.52, weight: .medium))
-                        .textCase(.uppercase)
-                        .tracking(size * 0.09)
-                        .foregroundStyle(.secondary)
-                }
+        VStack(spacing: size * 0.28) {
+            HStack(spacing: size * 0.22) {
+                BrandFlourish(height: size * 0.62).scaleEffect(x: -1, y: 1)
+                BrandEmblem(size: size * 1.05)
+                BrandFlourish(height: size * 0.62)
+            }
+            BrandWordmark(size: size)
+            Text(tagline)
+                .font(.system(size: size * 0.36, weight: .medium))
+                .textCase(.uppercase)
+                .tracking(size * 0.075)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+            HStack(spacing: size * 0.1) {
+                BrandFlourish(height: size * 0.5).scaleEffect(x: -1, y: -1)
+                Diamond().fill(BrandPalette.text.opacity(0.9)).frame(width: size * 0.2, height: size * 0.26)
+                BrandFlourish(height: size * 0.5).scaleEffect(x: 1, y: -1)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)  // the ornament reads the same in every language
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct Diamond: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.closeSubpath()
+        return path
     }
 }
 

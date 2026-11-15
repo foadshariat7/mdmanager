@@ -42,7 +42,7 @@ struct DocumentWorkspace: View {
                     ForEach(WorkspaceMode.allCases, id: \.self) { mode in
                         Label(mode.title, systemImage: mode.icon).tag(mode)
                     }
-                }.pickerStyle(.segmented).frame(maxWidth: 280)
+                }.pickerStyle(.segmented).fixedSize()  // label and segments always on one line
                 Spacer()
                 Menu {
                     Picker("Writing direction", selection: Binding(get: { session.direction },
@@ -221,14 +221,16 @@ private struct WorkspaceTabs: View {
                     }
                     .font(.system(size: UIScale.shared.scaled(10), weight: store.selectedURL == session.id ? .medium : .regular))
                     .frame(maxWidth: 230)
-                    .background(store.selectedURL == session.id ? Color(nsColor: .textBackgroundColor) : .clear)
+                    // Backgrounds must not extend into the toolbar above (SwiftUI's default for colours).
+                    .background(store.selectedURL == session.id ? Color(nsColor: .textBackgroundColor) : .clear,
+                                ignoresSafeAreaEdges: [])
                     .overlay(alignment: .bottom) {
                         if store.selectedURL == session.id { Rectangle().fill(VaultStyle.accent).frame(height: 2) }
                     }
                     Divider().frame(height: 16)
                 }
             }
-        }.background(.primary.opacity(0.025))
+        }.background(.primary.opacity(0.025), ignoresSafeAreaEdges: [])
     }
 }
 

@@ -12,10 +12,7 @@ struct LibrarySidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                BrandLockup(size: UIScale.shared.scaled(19), tagline: "A home for your thoughts")
-                Spacer()
-            }
+            BrandCrest(size: UIScale.shared.scaled(21), tagline: "A home for your thoughts")
             .padding(.horizontal, 20).padding(.top, 25).padding(.bottom, 25)
 
             Button { store.quickOpen = true } label: {
