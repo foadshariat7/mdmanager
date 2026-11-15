@@ -48,11 +48,6 @@ struct LibrarySidebar: View {
                         SidebarCaption(title: "VAULTS")
                         VaultList(store: store)
                         HStack(spacing: 0) {
-                            Button { store.newFolder() } label: {
-                                Label("New folder", systemImage: "folder.badge.plus").font(.system(size: UIScale.shared.scaled(12)))
-                                    .foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)
-                            }.buttonStyle(.plain).disabled(store.activeVault == nil).help("Create a folder in this vault")
-                            Spacer(minLength: 0)
                             Button(action: store.chooseVault) {
                                 Label("Open vault", systemImage: "plus").font(.system(size: UIScale.shared.scaled(12)))
                                     .foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)

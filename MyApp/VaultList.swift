@@ -69,6 +69,13 @@ struct VaultList: View {
             dropTarget = targeted ? vault.url : (dropTarget == vault.url ? nil : dropTarget)
         }
         .contextMenu {
+            Button("New Folder…") {
+                Task {
+                    if vault != store.activeVault { await store.activate(vault) }
+                    expanded.insert(vault.url)
+                    store.newFolder()
+                }
+            }
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([vault.url]) }
             Divider()
             Button("Remove from List") { store.removeVault(vault) }
