@@ -92,7 +92,7 @@ struct CommandPalette: View {
                     .padding(.vertical, 5)
                     .tag(String(index))
                     .contentShape(Rectangle())
-                    .onTapGesture { dismiss(); item.run() }
+                    .onTapGesture { perform(item) }
                 }
             }.listStyle(.plain)
             HStack {
@@ -111,7 +111,14 @@ struct CommandPalette: View {
     private func runSelected() {
         let items = matches
         guard let index = Int(selection ?? "0"), items.indices.contains(index) else { return }
+        perform(items[index])
+    }
+
+    /// Closes the palette, then runs the command once the palette sheet is gone, so commands that open
+    /// a sheet of their own (Graph, Find & Replace, Properties…) are not dropped mid-dismissal.
+    private func perform(_ command: Command) {
         dismiss()
-        items[index].run()
+        let run = command.run
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { run() }
     }
 }

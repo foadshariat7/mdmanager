@@ -6,6 +6,11 @@ you choose; nothing leaves your Mac.
 
 Requires macOS 14 Sonoma or later. Universal (Apple silicon and Intel).
 
+## User guide
+
+The complete illustrated guide is in [docs/guide](docs/guide/README.md), in
+[English](docs/guide/en.md) and [Persian (فارسی)](docs/guide/fa.md).
+
 ## Build and run
 
 1. Open `Untitled Project.xcodeproj` in Xcode 27 or later.

@@ -291,4 +291,10 @@ private let corpus: [(name: String, text: String)] = [
     #expect(html.contains("font-family:\"Vazirmatn\",\"Noto Sans Hebrew\",-apple-system"))
     #expect(html.contains("font-family:\"Vazirmatn\",ui-monospace"))
 }
+
+@Test func tableCellsDoNotSplitWordsToFitNarrowColumns() {
+    // `anywhere` (inherited from the body) lets table layout shrink a column to single letters.
+    let html = MarkdownRenderer.render("| Command | What it does |\n| --- | --- |\n| Reveal in Finder | Shows the folder. |\n").html
+    #expect(html.contains("th,td{padding:11px 15px;border:1px solid var(--line);text-align:start;overflow-wrap:break-word;min-width:7em}"))
+}
 // swiftlint:enable invisible_character

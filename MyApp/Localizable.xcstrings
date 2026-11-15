@@ -2139,6 +2139,28 @@
         }
       }
     },
+    "All": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الكل"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همه"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכול"
+          }
+        }
+      }
+    },
     "All Properties…": {
       "localizations": {
         "ar": {
@@ -3962,6 +3984,7 @@
       }
     },
     "Create a folder in this vault": {
+      "extractionState": "stale",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -4045,6 +4068,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "יצירת תיקיית “%@”"
+          }
+        }
+      }
+    },
+    "Create “Templates” Folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء مجلد «Templates»"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ساختن پوشهٔ «Templates»"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יצירת תיקיית ״Templates״"
           }
         }
       }
@@ -4485,6 +4530,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "מחיקת שורה"
+          }
+        }
+      }
+    },
+    "Depth": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العمق"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عمق"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עומק"
           }
         }
       }

@@ -2,7 +2,7 @@
 
 ## Automated (run before every release)
 
-`cd Packages/MarkVaultCore && swift test` — 98 tests covering:
+`cd Packages/MarkVaultCore && swift test` — 99 tests covering:
 
 - **File safety:** conflict detection on external edits, symlink escape refusal, invalid UTF-8 left untouched,
   BOM and CRLF preserved through saves, asset saving never overwrites.
