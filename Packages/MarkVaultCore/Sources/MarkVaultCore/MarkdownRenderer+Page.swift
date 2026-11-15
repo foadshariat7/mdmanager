@@ -127,7 +127,8 @@ extension MarkdownRenderer {
 
     /// Table, rule, image, callout, math, diagram, copy-button, footnote, print, and accessibility styles.
     private static let componentStyles = """
-    table{width:100%;border-collapse:collapse;font-size:.9em}th,td{padding:11px 15px;border:1px solid var(--line);text-align:start;overflow-wrap:break-word;min-width:7em}\
+    table{width:100%;border-collapse:collapse;font-size:.9em}\
+    th,td{padding:11px 15px;border:1px solid var(--line);text-align:start;overflow-wrap:break-word;min-width:7em}\
     th{background:var(--code);font-weight:600}.table-scroll{overflow:auto;margin:24px 0}.align-start{text-align:start}\
     .align-center{text-align:center}.align-end{text-align:end}
     hr{border:0;border-top:1px solid var(--line);margin:32px 0}img{max-width:100%;border-radius:8px}\
