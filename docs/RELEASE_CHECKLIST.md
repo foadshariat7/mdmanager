@@ -10,7 +10,7 @@
 
 ## Direct distribution (Developer ID + notarization)
 
-- [ ] Real bundle identifier set (currently a placeholder) and Apple Developer team chosen
+- [x] Bundle identifier `com.foadshariat.MarkVault`, team `KD57X3R48N`
 - [ ] "Developer ID Application" certificate installed
 - [ ] `xcrun notarytool store-credentials markvault --apple-id … --team-id …` done once
 - [ ] `TEAM_ID=… BUNDLE_ID=… scripts/release.sh` — archives, exports, notarizes, staples, zips
@@ -19,16 +19,17 @@
 
 ## Mac App Store
 
-- [ ] App Store Connect record; bundle ID matches
+- [ ] App Store Connect record for `com.foadshariat.MarkVault` (register the App ID first)
+- [x] App category: Productivity (`LSApplicationCategoryType`)
 - [ ] Entitlements reviewed: App Sandbox, user-selected files read/write, printing, outgoing network (used only
       for the opt-in "Show images from the web" setting; explain this in review notes)
 - [ ] Privacy nutrition label: **Data Not Collected**
 - [ ] `swiftlint` at the repo root reports 0 violations (rules and their reasons are in `.swiftlint.yml`)
-- [ ] Privacy manifest (`PrivacyInfo.xcprivacy`) declaring UserDefaults use (reason CA92.1) and file timestamp
-      APIs (reason C617.1) — add before submission
+- [x] Privacy manifest (`mdmanager/PrivacyInfo.xcprivacy`): no tracking, no data collected; UserDefaults (CA92.1),
+      file timestamps (3B52.1 for user-chosen vault files, C617.1 for the app container)
 - [ ] Screenshots per README checklist (light, dark, RTL, mirrored UI)
 - [ ] Localized App Store description and keywords for English, Persian, Arabic, Hebrew
-- [ ] Export compliance: uses only Apple's encryption (CryptoKit hashing) — exempt
+- [x] Export compliance: uses only Apple's encryption (CryptoKit hashing) — exempt; `ITSAppUsesNonExemptEncryption` = NO
 - [ ] Review notes: how to try it (built-in Getting Started vault), quick capture shortcut, no account needed
 
 ## Licences
