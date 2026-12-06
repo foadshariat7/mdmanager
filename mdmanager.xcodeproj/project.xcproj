@@ -22,13 +22,13 @@
   "files": [
     {
       "kind": "folder",
-      "path": "MyApp",
+      "path": "mdmanager",
       "target-membership": [
-        "MyApp",
+        "mdmanager",
       ],
       "membership-exceptions": [
         {
-          "target": "MyApp",
+          "target": "mdmanager",
           "exclusions": [
             "Info.plist",
           ],
@@ -44,7 +44,7 @@
   ],
   "targets": [
     {
-      "name": "MyApp",
+      "name": "mdmanager",
       "id": "000000000000000100000000",
       "product": "Products/MarkVault.app",
       "product-type": "application",
@@ -79,7 +79,7 @@
         "ENABLE_RESOURCE_ACCESS_USB": "NO",
         "ENABLE_USER_SELECTED_FILES": "readwrite",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_FILE": "MyApp/Info.plist",
+        "INFOPLIST_FILE": "mdmanager/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "MarkVault",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

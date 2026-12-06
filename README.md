@@ -13,8 +13,8 @@ The complete illustrated guide is in [docs/guide](docs/guide/README.md), in
 
 ## Build and run
 
-1. Open `Untitled Project.xcodeproj` in Xcode 27 or later.
-2. Choose the **MyApp** scheme and press ⌘R.
+1. Open `mdmanager.xcodeproj` in Xcode 27 or later.
+2. Choose the **mdmanager** scheme and press ⌘R.
 3. Tests for the core library: `cd Packages/MarkVaultCore && swift test`.
 
 Release builds, signing, and notarization: see `scripts/release.sh` and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).

@@ -39,6 +39,7 @@ struct CommandPalette: View {
             Command(String(localized: "Start presentation"), "play.rectangle", {
                 if let session = store.session { PresentationController.present(session: session, theme: store.theme) }
             }),
+            Command(String(localized: "Slides & Speaker Notes…"), "rectangle.and.pencil.and.ellipsis", { store.showSpeakerNotes = true }),
             Command(String(localized: "Show tasks"), "checkmark.circle",
                     { store.section = .tasks; store.folderFilter = nil; store.tagFilter = nil }),
             Command(String(localized: "Version history"), "clock.arrow.circlepath", { store.showHistory = true }),

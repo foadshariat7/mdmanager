@@ -92,6 +92,9 @@ struct ContentView: View {
         .sheet(isPresented: $store.showFindReplace) { FindReplaceView(store: store) }
         .sheet(isPresented: $store.showGraph) { GraphView(store: store) }
         .sheet(isPresented: $store.showProperties) { PropertiesView(store: store) }
+        .sheet(isPresented: $store.showSpeakerNotes) {
+            if let session = store.session { SpeakerNotesView(store: store, session: session) }
+        }
         .sheet(isPresented: $store.showDoctor) { LinkDoctorView(store: store) }
         .sheet(item: $store.smartResult) { result in
             if let session = store.session { SmartResultView(result: result, session: session) }

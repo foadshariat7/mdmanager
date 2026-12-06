@@ -201,6 +201,8 @@ final class LibraryStore {
     // MARK: Properties table
 
     var showProperties = false
+    /// The Slides & Speaker Notes editor for the open note.
+    var showSpeakerNotes = false
 
     // MARK: Link & asset doctor
 

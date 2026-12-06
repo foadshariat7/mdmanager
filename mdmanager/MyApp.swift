@@ -162,6 +162,7 @@ struct MarkVaultApp: App {
                 Button("Start Presentation") {
                     if let session = store.session { PresentationController.present(session: session, theme: store.theme) }
                 }.keyboardShortcut(Shortcuts.shared.shortcut(.presentation)).disabled(store.session == nil)
+                Button("Slides & Speaker Notes…") { store.showSpeakerNotes = true }.disabled(store.session == nil)
             }
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") { store.showShortcuts = true }.keyboardShortcut("/")

@@ -91,6 +91,10 @@ struct DocumentWorkspace: View {
                     Image(systemName: "play.rectangle")
                 }.buttonStyle(.plain).accessibilityLabel(Text("Start presentation"))
                 .help("Present as slides (⌥⌘P). Separate slides with --- on its own line.")
+                .contextMenu { Button("Slides & Speaker Notes…") { store.showSpeakerNotes = true } }
+                Button { store.showSpeakerNotes = true } label: { Image(systemName: "rectangle.and.pencil.and.ellipsis") }
+                    .buttonStyle(.plain).accessibilityLabel(Text("Slides & Speaker Notes"))
+                    .help("See every slide and write speaker notes for each one")
                 Button { store.showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
                     .accessibilityLabel(Text("Version history"))
                     .buttonStyle(.plain).help("Version history (⌥⌘Y)")

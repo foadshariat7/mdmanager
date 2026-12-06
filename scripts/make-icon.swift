@@ -1,5 +1,5 @@
 // Renders MarkVault's app icon (all macOS sizes): a note page on a green tile, matching BrandEmblem in BrandMark.swift.
-// Usage: swiftc -o /tmp/make-icon scripts/make-icon.swift && /tmp/make-icon MyApp/Assets.xcassets/AppIcon.appiconset
+// Usage: swiftc -o /tmp/make-icon scripts/make-icon.swift && /tmp/make-icon mdmanager/Assets.xcassets/AppIcon.appiconset
 import AppKit
 
 /// Draws one icon at `size` pixels on Apple's macOS grid (824-pt tile inside a 1024-pt canvas).

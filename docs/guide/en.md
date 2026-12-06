@@ -401,8 +401,11 @@ Any note can become a slideshow. Separate slides with a line containing only `--
 
 ![A slide](images/en/22-presentation.jpg)
 
-- **Speaker notes:** a line starting with `Note:` (or `???`) and everything after it on that slide appear only in
-  the presenter view.
+- **Speaker notes:** click the **Slides & Speaker Notes** button in the toolbar (also in the View menu, the command
+  palette, and the Present button's right-click menu) to see every slide beside a notes box, and type. Click a slide
+  there to present from it. While presenting, type or change notes right in the presenter view. Notes show only in
+  the presenter view; in the file they're saved as a `Note:` line at the end of each slide, which you can also type
+  yourself.
 - **Themes:** choose one from the 🎨 menu while presenting, or set `theme: midnight` (or `paper`, `sepia`,
   `high contrast`) in the front matter.
 - **Moving around:** → or Space for next, ← for previous (mirrored for right-to-left decks), Home / End for the

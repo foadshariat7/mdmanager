@@ -16,7 +16,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 PROJECT="Untitled Project.xcodeproj"
-SCHEME="MyApp"
+SCHEME="mdmanager"
 OUTPUT_DIR="${OUTPUT_DIR:-$PWD/build/release}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-markvault}"
 mkdir -p "$OUTPUT_DIR"

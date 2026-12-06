@@ -5,7 +5,7 @@
 - [ ] `swift test` passes in `Packages/MarkVaultCore`; the app builds with zero warnings
 - [ ] Manual test plan run (docs/TEST_PLAN.md)
 - [ ] `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` bumped
-- [ ] New UI strings translated (fa, ar, he) in `MyApp/Localizable.xcstrings`; no untranslated entries
+- [ ] New UI strings translated (fa, ar, he) in `mdmanager/Localizable.xcstrings`; no untranslated entries
 - [ ] `scripts/release.sh --check`: signature valid, hardened runtime on, sandbox on, icon present
 
 ## Direct distribution (Developer ID + notarization)

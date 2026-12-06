@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-MyApp (SwiftUI + AppKit)                       Packages/MarkVaultCore (Swift package, tested)
+mdmanager (SwiftUI + AppKit)                   Packages/MarkVaultCore (Swift package, tested)
 ├─ MyApp.swift            app, menus, Settings   ├─ FileService        sandbox-safe file I/O, atomic
 ├─ LibraryStore           @Observable state,     │                      coordinated saves, conflict checks
 │                         services wiring        ├─ RecoveryService / HistoryService

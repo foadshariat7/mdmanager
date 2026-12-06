@@ -8,7 +8,7 @@ import MarkVaultCore
 @MainActor @Observable
 final class PresentationState {
     let title: String
-    let deck: [Presentation.Slide]
+    private(set) var deck: [Presentation.Slide]
     let direction: TextDirection
     let rightToLeft: Bool
     let assets: VaultAssetHandler
@@ -16,6 +16,17 @@ final class PresentationState {
     var theme: PreviewTheme { didSet { renderAll() } }
     let started = Date()
     private(set) var html: [String] = []
+
+    /// The note the slides come from; edited notes are written back to it.
+    @ObservationIgnored weak var session: DocumentSession?
+    @ObservationIgnored private var pendingNotes: [Int: String] = [:]
+    @ObservationIgnored private var notesSave: DispatchWorkItem?
+
+    convenience init(session: DocumentSession, fallbackTheme: PreviewTheme) {
+        self.init(title: session.title, source: session.text, direction: session.direction, fallbackTheme: fallbackTheme,
+                  assets: VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent()))
+        self.session = session
+    }
 
     init(title: String, source: String, direction: TextDirection, fallbackTheme: PreviewTheme, assets: VaultAssetHandler) {
         self.title = title
@@ -31,6 +42,34 @@ final class PresentationState {
     var notes: String { deck.indices.contains(index) ? deck[index].notes : "" }
 
     func move(_ step: Int) { index = min(max(0, index + step), count - 1) }
+
+    /// Whether notes can be edited: the note is open and writable.
+    var canEditNotes: Bool { session.map { !$0.isReadOnly } ?? false }
+
+    /// Speaker notes of one slide (empty when it has none).
+    func notes(at slide: Int) -> String { deck.indices.contains(slide) ? deck[slide].notes : "" }
+
+    /// Changes a slide's speaker notes. They show at once and are written into the note (as a `Note:` block at
+    /// the end of that slide) shortly after typing stops, or straight away by `saveNotes()`.
+    func setNotes(_ text: String, at slide: Int) {
+        guard deck.indices.contains(slide), canEditNotes, deck[slide].notes != text else { return }
+        deck[slide] = Presentation.Slide(content: deck[slide].content, notes: text)
+        pendingNotes[slide] = text
+        notesSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveNotes() }
+        notesSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    /// Writes edited notes into the note now.
+    func saveNotes() {
+        notesSave?.cancel()
+        guard let session, !pendingNotes.isEmpty, !session.isReadOnly else { return }
+        var text = session.text
+        for (slide, notes) in pendingNotes { text = Presentation.settingNotes(notes, forSlide: slide, in: text) }
+        pendingNotes = [:]
+        session.edit(text)
+    }
 
     /// The full-screen slide's web view, for scrolling slides taller than the screen.
     @ObservationIgnored weak var slideWeb: WKWebView?
@@ -85,11 +124,10 @@ enum PresentationController {
     private static var slideWindow: NSWindow?
     private static var presenterWindow: NSWindow?
 
-    static func present(session: DocumentSession, theme: PreviewTheme) {
+    static func present(session: DocumentSession, theme: PreviewTheme, from slide: Int = 0) {
         close()
-        let state = PresentationState(title: session.title, source: session.text, direction: session.direction,
-                                      fallbackTheme: theme,
-                                      assets: VaultAssetHandler(root: session.root, directory: session.id.deletingLastPathComponent()))
+        let state = PresentationState(session: session, fallbackTheme: theme)
+        state.index = min(max(0, slide), state.count - 1)
         let screens = NSScreen.screens
         let slideScreen = screens.count > 1 ? screens[1] : (NSScreen.main ?? screens.first)
 
@@ -126,6 +164,7 @@ enum PresentationController {
     }
 
     static func close() {
+        presenterState?.saveNotes()
         slideWindow?.close()
         presenterWindow?.close()
         slideWindow = nil
@@ -150,6 +189,8 @@ enum PresentationController {
 private struct SlideKeys: ViewModifier {
     let state: PresentationState
     let close: () -> Void
+    /// While notes are being typed, keys belong to the text (Space, arrows, Esc) and do not move slides.
+    var isEditing = false
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
@@ -160,6 +201,7 @@ private struct SlideKeys: ViewModifier {
             .onAppear { focused = true }
             .onKeyPress(keys: [.rightArrow, .leftArrow, .upArrow, .downArrow, .space, .pageDown, .pageUp, .home, .end,
                                .return, .escape]) { press in
+                guard !isEditing else { return .ignored }
                 switch press.key {
                 case .rightArrow: state.move(state.rightToLeft ? -1 : 1)
                 case .leftArrow: state.move(state.rightToLeft ? 1 : -1)
@@ -233,6 +275,7 @@ private struct ThemeMenu: View {
 private struct PresenterView: View {
     @Bindable var state: PresentationState
     let close: () -> Void
+    @FocusState private var notesFocused: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
@@ -246,14 +289,17 @@ private struct PresenterView: View {
                             .accessibilityLabel(Text("Elapsed time"))
                     }
                 }
-                Text("NOTES").font(.caption.bold()).foregroundStyle(.secondary)
-                ScrollView {
-                    Text(state.notes.isEmpty ? String(localized: "No notes for this slide. Add a line starting with “Note:” at the end of the slide.") : state.notes)
-                        .font(.system(size: UIScale.shared.scaled(20)))
-                        .foregroundStyle(state.notes.isEmpty ? .secondary : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                HStack {
+                    Text("NOTES").font(.caption.bold()).foregroundStyle(.secondary)
+                    Spacer()
+                    if notesFocused {
+                        Button("Done Editing") { notesFocused = false; state.saveNotes() }
+                            .controlSize(.small).keyboardShortcut(.escape, modifiers: [])
+                    }
                 }
+                SpeakerNotesEditor(text: Binding(get: { state.notes }, set: { state.setNotes($0, at: state.index) }),
+                                   editable: state.canEditNotes, fontSize: UIScale.shared.scaled(20))
+                    .focused($notesFocused)
                 HStack {
                     Button("Previous") { state.move(-1) }.disabled(state.index == 0)
                     Button("Next") { state.move(1) }.disabled(state.index >= state.count - 1).buttonStyle(.borderedProminent)
@@ -277,7 +323,8 @@ private struct PresenterView: View {
             }.frame(width: 320)
         }
         .padding(20)
-        .modifier(SlideKeys(state: state, close: close))
+        .modifier(SlideKeys(state: state, close: close, isEditing: notesFocused))
+        .onChange(of: state.index) { state.saveNotes() }
     }
 }
 
@@ -286,9 +333,11 @@ private final class PassiveWebView: WKWebView {
     override var acceptsFirstResponder: Bool { false }
 }
 
-private struct SlideWebView: NSViewRepresentable {
+struct SlideWebView: NSViewRepresentable {
     let html: String
     let assets: VaultAssetHandler
+    /// Below 1 draws the slide as a thumbnail, laid out as if the view were larger.
+    var zoom: CGFloat = 1
     var onCreate: ((WKWebView) -> Void)?
     var onClick: (() -> Void)?
 
@@ -301,6 +350,7 @@ private struct SlideWebView: NSViewRepresentable {
         configuration.setURLSchemeHandler(assets, forURLScheme: "vault-asset")
         configuration.setURLSchemeHandler(AppAssetHandler.shared, forURLScheme: "mv-asset")
         let web = PassiveWebView(frame: .zero, configuration: configuration)
+        web.pageZoom = zoom
         web.navigationDelegate = context.coordinator
         context.coordinator.onClick = onClick
         if onClick != nil {

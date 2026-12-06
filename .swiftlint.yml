@@ -1,6 +1,6 @@
 # SwiftLint configuration for MarkVault. Run `swiftlint` at the repository root.
 included:
-  - MyApp
+  - mdmanager
   - Extensions
   - Packages/MarkVaultCore/Sources
   - Packages/MarkVaultCore/Tests
